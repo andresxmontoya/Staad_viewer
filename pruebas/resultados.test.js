@@ -1,4 +1,4 @@
-/* node --test pruebas/ */
+/* node --test */
 const test = require('node:test'), assert = require('node:assert/strict'), parse = require('../staad-results.js');
 const caso = (u, filas) => `   MEMBER END FORCES    STRUCTURE TYPE = SPACE
    ALL UNITS ARE -- ${u}     (LOCAL )

@@ -52,7 +52,7 @@ Abra primero el `.std` y después el `.ANL`, o arrastre los dos juntos. **Result
 | `staad-parser.js` | Lector de `.std`, independiente del visor |
 | `staad-results.js` | Lector de `.ANL`, independiente del visor |
 | `ejemplo.js` | Pórtico de prueba con resultados |
-| `pruebas/` | Pruebas del lector de resultados: `node --test pruebas/` |
+| `pruebas/` | Pruebas del lector de resultados: `node --test` |
 
 El lector también funciona en Node y devuelve el modelo en metros y kN:
 
