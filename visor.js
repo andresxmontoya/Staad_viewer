@@ -225,6 +225,31 @@ class Pane {
 function edgeCount() { const m = new Map(); S.forEach(s => s.n.forEach((a, j) => { const b = s.n[(j + 1) % s.n.length], k = a < b ? a * 1e7 + b : b * 1e7 + a; m.set(k, (m.get(k) || 0) + 1); })); return M.ec = m; }
 const dirPx = (p, o, d, L) => { const B = p.B; return [V.dot(d, B.r) * L, -V.dot(d, B.u) * L]; };
 function arrow(x, a, d, col, s) { const l = Math.hypot(...d); if (l < 2) return; const u = [d[0] / l, d[1] / l], e = [a[0] + d[0], a[1] + d[1]]; x.strokeStyle = x.fillStyle = col; x.lineWidth = 1.5; x.beginPath(); x.moveTo(...a); x.lineTo(e[0] - u[0] * s, e[1] - u[1] * s); x.stroke(); x.beginPath(); x.moveTo(...e); x.lineTo(e[0] - u[0] * s * 1.6 - u[1] * s * .7, e[1] - u[1] * s * 1.6 + u[0] * s * .7); x.lineTo(e[0] - u[0] * s * 1.6 + u[1] * s * .7, e[1] - u[1] * s * 1.6 - u[0] * s * .7); x.fill(); }
+/* Menú Cargas: qué contiene cada caso, y cambio de caso */
+const LK = { self: 'Peso propio', joint: 'En nudos', member: 'En barras', plate: 'En placas', temp: 'Temperatura' };
+const loadKinds = l => [...new Set(l.items.map(i => LK[i.k] || (/^SPECTRUM/i.test(i.raw) ? 'Espectro' : 'Otras')))].join(', ') || 'Vacío';
+function setCase(v) {
+  cs = v; O.loads = true; $('#case').value = v; if (tab === 'vis') pVis(); draw();
+  $('#toast').classList.remove('on');
+  if (v && !caseItems().some(({ i }) => /^(joint|member|plate|temp)$/.test(i.k))) toast('Este caso no tiene cargas sobre nudos, barras ni placas. Su contenido se indica en la esquina de la vista.');
+}
+function stepCase(d) { const s = $('#case'), n = s.options.length; setCase(s.options[(s.selectedIndex + d + n) % n].value); }
+function loadMenu() {
+  if (!M) return [['open', 'Abra primero un archivo .std…']]; if (!M.loads.length && !M.combos.length) return [['', 'El modelo no tiene casos de carga']];
+  const on = O.loads ? cs : '', c = on && curCase();
+  return [['lc_', 'Sin cargas', , 2, !on], 0, ...M.loads.map(l => ['lc_' + l.id, l.id + ' ' + l.title, loadKinds(l), 2, on === l.id]),
+    ...(M.combos.length ? [0, ['lcomb', c && c.combo ? `Combinación ${c.id} ${c.title}…` : 'Combinación…', fi(M.combos.length), 2, !!(c && c.combo)]] : []),
+    0, ['lnext', 'Caso siguiente', '.'], ['lprev', 'Caso anterior', ','], 0, ['vals', 'Mostrar valores', , 1]];
+}
+function dlgCombos() {
+  const d = $('#dlg'); d.onclose = null; d.innerHTML = '<h2>Elegir combinación</h2><form class="f" method="dialog"><label for="cq">Buscar por número o nombre</label><input type="text" id="cq" autocomplete="off"><div id="cl"></div><div class="btns"><button class="btn" type="button" id="cx">Cerrar</button></div></form>';
+  const name = id => (M.loads.find(l => l.id === id) || M.combos.find(l => l.id === id) || {}).title || id;
+  const list = () => { const q = $('#cq').value.trim().toUpperCase(), r = M.combos.filter(c => (c.id + ' ' + c.title).toUpperCase().includes(q)); $('#cl').innerHTML = r.slice(0, 100).map(c => `<button type="button" class="row${'C' + c.id === cs ? ' on' : ''}" data-c="C${esc(c.id)}"><span>${esc(c.id + ' ' + c.title)}<br><small>${esc(c.items.map(([id, f]) => `${nf(f)} ${name(id)}`).join(' + ').replace(/\+ -/g, '− '))}</small></span></button>`).join('') + (r.length > 100 ? `<p>Hay ${fi(r.length - 100)} más. Escriba parte del número o del nombre.</p>` : r.length ? '' : '<p>Ninguna combinación coincide.</p>'); };
+  const pick = v => { d.close(); setCase(v); };
+  $('#cq').oninput = list; $('#cl').onclick = e => { const b = e.target.closest('[data-c]'); if (b) pick(b.dataset.c); }; $('#cx').onclick = () => d.close();
+  d.querySelector('form').onsubmit = e => { e.preventDefault(); const b = $('#cl [data-c]'); if (b) pick(b.dataset.c); };
+  list(); d.showModal(); $('#cq').focus();
+}
 const curCase = () => cs[0] === 'C' ? M.combos.find(c => 'C' + c.id === cs) : M.loads.find(l => l.id === cs);
 function caseItems() { const c = curCase(); if (!c) return []; const out = [], add = (c, k, d) => { if (d > 6) return; if (!c.combo) c.items.forEach(i => out.push({ i, k })); else c.items.forEach(([id, f]) => { const l = M.loads.find(l => l.id === id) || M.combos.find(l => l.id === id); if (l) add(l, k * f, d + 1); }); }; add(c, 1, 0); return out; }
 
@@ -395,6 +420,7 @@ function run(k) {
   if (k === 'open') return $('#file').click(); if (!M) return;
   if (/^(sel|cut|pan|rot|zoom)$/.test(k)) return setTool(k); if (k[0] === 'w' && k[1]) { nP = +k[1]; big = -1; return layout(); }
   if (k === 'v3d') return panes[act].set('3d'); if (/^v\d$/.test(k)) return panes[act].set('p' + k[1]); if (k === 'up' || k === 'dn') return panes[act].step(k === 'up' ? 1 : -1);
+  if (/^lc_/.test(k)) return setCase(k.slice(3)); if (k === 'lcomb') return dlgCombos(); if (k === 'lnext' || k === 'lprev') return stepCase(k === 'lnext' ? 1 : -1);
   if (/^k_/.test(k)) return A_.kind(k[2]); if (/^pl\d/.test(k)) return A_.plane(+k[2]); if (k === 'ids') return dlgIds(); if (k === 'keys') return dlgHelp(); if (k in O) return opt(k); A_[k] && A_[k]();
 }
 function setTool(t) { tool = t; syncTools(); document.querySelectorAll('.view').forEach(v => v.dataset.t = t); if (t === 'rot' && panes[act].k >= 0) toast('Una planta o un alzado no gira. Active una ventana 3D.'); }
@@ -408,11 +434,12 @@ const MENU = () => { return [
   ['Archivo', [['open', 'Abrir archivo .std…', 'Ctrl O']]],
   ['Ver', [['v3d', 'Vista 3D'], ['v2', 'Planta ' + pn(2)], ['v1', 'Alzado ' + pn(1)], ['v0', 'Alzado ' + pn(0)], ['up', 'Plano siguiente', 'Re Pág'], ['dn', 'Plano anterior', 'Av Pág'], 0, ['fit', 'Ver todo', 'F'], ['fitS', 'Acercar a la selección'], ['zoom', 'Ampliar una ventana', 'Z'], 0, ['only', 'Mostrar solo la selección'], ['hide', 'Ocultar la selección'], ['show', 'Restaurar la vista completa'], 0, ['persp', 'Perspectiva', , 1], ['ext', 'Secciones extruidas', 'E', 1]]],
   ['Seleccionar', [['all', 'Todo', 'Ctrl A'], ['ps', 'Selección anterior', 'P'], ['inv', 'Invertir'], ['clr', 'Limpiar', 'Esc'], 0, ['k_n', 'Todos los nudos'], ['k_f', 'Todas las barras'], ['k_s', 'Todas las placas'], ['supp', 'Nudos con apoyo'], 0, ['ids', 'Por número, grupo o rango…', 'N'], ['cut', 'Con línea de corte', 'L'], ['pl2', `En el plano ${pn(2)} del nudo elegido`], ['pl1', `En el plano ${pn(1)} del nudo elegido`], ['pl0', `En el plano ${pn(0)} del nudo elegido`], 0, ['same', 'De la misma sección'], ['par', 'Barras paralelas a la elegida'], ['conn', 'Conectados a la selección'], ['nod', 'Nudos de la selección'], 0, ['minus', 'Quitar en vez de agregar', , 1]]],
+  ['Cargas', loadMenu()],
   ['Ayuda', [['keys', 'Ratón y teclado']]]]; };
 function menus() {
   const n = $('#menus'); n.innerHTML = MENU().map((m, i) => `<div><button aria-haspopup="true" aria-expanded="false" data-m="${i}">${m[0]}</button></div>`).join('');
   const close = () => n.querySelectorAll('.drop').forEach(d => { d.previousElementSibling.setAttribute('aria-expanded', false); d.remove(); });
-  const open = b => { close(); const d = el('div', MENU()[b.dataset.m][1].map(x => x ? `<button data-k="${x[0]}" ${x[3] ? `aria-checked="${O[x[0]]}" role="menuitemcheckbox"` : ''}><span>${x[1]}</span>${x[2] ? `<kbd>${x[2]}</kbd>` : ''}</button>` : '<hr>').join(''), 'drop'); b.after(d); b.setAttribute('aria-expanded', true); };
+  const open = b => { close(); const d = el('div', MENU()[b.dataset.m][1].map(x => x ? `<button data-k="${esc(x[0])}" ${x[3] ? `aria-checked="${x[3] === 2 ? x[4] : O[x[0]]}" role="menuitem${x[3] === 2 ? 'radio' : 'checkbox'}"` : ''}><span>${esc(x[1])}</span>${x[2] ? `<kbd>${esc(x[2])}</kbd>` : ''}</button>` : '<hr>').join(''), 'drop'); b.after(d); d.style.left = Math.min(0, innerWidth - 8 - d.getBoundingClientRect().right) + 'px'; b.setAttribute('aria-expanded', true); };
   n.onclick = e => { const b = e.target.closest('button'); if (!b) return; if (b.dataset.m) { b.getAttribute('aria-expanded') === 'true' ? close() : open(b); } else { close(); run(b.dataset.k); } };
   n.onpointerover = e => { const b = e.target.closest('[data-m]'); if (b && e.pointerType === 'mouse' && n.querySelector('.drop') && b.getAttribute('aria-expanded') !== 'true') open(b); };
   document.addEventListener('pointerdown', e => { if (!n.contains(e.target)) close(); }, true); n.addEventListener('keydown', e => { if (e.key === 'Escape') { close(); e.stopPropagation(); } });
@@ -423,7 +450,7 @@ function dlgIds() {
     for (let i = 0; i < t.length; i++) { if (t[i] === 'TO' || t[i] === 'BY') continue; if (t[i][0] === '_') { const g = M.groups.get(t[i]); g ? g[gk].forEach(has) : miss.push(t[i]); continue; } if (!/^\d+$/.test(t[i])) { miss.push(t[i]); continue; } if (t[i + 1] === 'TO' && +t[i + 2]) { const a = +t[i], b = +t[i + 2], by = t[i + 3] === 'BY' ? +t[i + 4] || 1 : 1; ix.forEach((q, id) => { if (id >= a && id <= b && (id - a) % by === 0) out.push(q); }); i += by > 1 ? 4 : 2; } else has(+t[i]); }
     if (out.length) change(() => out.forEach(i => put(k, i))); if (miss.length) toast('No existen: ' + miss.slice(0, 8).join(', ') + (miss.length > 8 ? '…' : '')); else if (!out.length) toast('Ningún objeto en ese rango.'); d.returnValue = ''; };
 }
-function dlgHelp() { const d = $('#dlg'); d.onclose = null; d.innerHTML = `<h2>Ratón y teclado</h2><form class="f" method="dialog"><table>${[['Clic', 'Agrega o quita un objeto'], ['Ventana hacia la derecha', 'Toma lo que queda completo dentro'], ['Ventana hacia la izquierda', 'Toma también lo que toca'], ['Ctrl + clic', 'Lista los objetos superpuestos'], ['Clic derecho', 'Propiedades y cargas del objeto'], ['Rueda', 'Acerca y aleja en el cursor'], ['Botón central', 'Desplaza'], ['Arrastrar con el derecho', 'Gira en 3D'], ['Dos dedos', 'Desplaza y amplía'], ['Mantener pulsado', 'Propiedades en pantalla táctil'], ['Re Pág y Av Pág', 'Plano siguiente y anterior'], ['1, 2, 3, 4', 'Planta, alzados y 3D'], ['S, L, D, G, Z', 'Seleccionar, corte, desplazar, girar, ampliar'], ['F, E, N, P, Esc', 'Ver todo, extruir, por número, anterior, limpiar']].map(r => `<tr><th>${r[0]}</th><td>${r[1]}</td></tr>`).join('')}</table><div class="btns"><button class="btn pri">Cerrar</button></div></form>`; d.showModal(); }
+function dlgHelp() { const d = $('#dlg'); d.onclose = null; d.innerHTML = `<h2>Ratón y teclado</h2><form class="f" method="dialog"><table>${[['Clic', 'Agrega o quita un objeto'], ['Ventana hacia la derecha', 'Toma lo que queda completo dentro'], ['Ventana hacia la izquierda', 'Toma también lo que toca'], ['Ctrl + clic', 'Lista los objetos superpuestos'], ['Clic derecho', 'Propiedades y cargas del objeto'], ['Rueda', 'Acerca y aleja en el cursor'], ['Botón central', 'Desplaza'], ['Arrastrar con el derecho', 'Gira en 3D'], ['Dos dedos', 'Desplaza y amplía'], ['Mantener pulsado', 'Propiedades en pantalla táctil'], ['Re Pág y Av Pág', 'Plano siguiente y anterior'], ['Teclas . y ,', 'Caso de carga siguiente y anterior'], ['1, 2, 3, 4', 'Planta, alzados y 3D'], ['S, L, D, G, Z', 'Seleccionar, corte, desplazar, girar, ampliar'], ['F, E, N, P, Esc', 'Ver todo, extruir, por número, anterior, limpiar']].map(r => `<tr><th>${r[0]}</th><td>${r[1]}</td></tr>`).join('')}</table><div class="btns"><button class="btn pri">Cerrar</button></div></form>`; d.showModal(); }
 let tt; function toast(s) { const t = $('#toast'); t.textContent = s; t.classList.add('on'); clearTimeout(tt); tt = setTimeout(() => t.classList.remove('on'), 3200); }
 async function copy(s) { try { await navigator.clipboard.writeText(s); toast('Copiado al portapapeles.'); } catch (_) { const t = el('textarea'); t.value = s; document.body.append(t); t.select(); let ok = false; try { ok = document.execCommand('copy'); } catch (e) { } t.remove(); toast(ok ? 'Copiado al portapapeles.' : 'El navegador no permitió copiar. Seleccione el texto a mano.'); } }
 
@@ -435,10 +462,10 @@ let dg = 0; addEventListener('dragenter', e => { e.preventDefault(); dg++; docum
 addEventListener('keydown', e => {
   if (e.target.matches('input,select,textarea') || $('#dlg').open) return; const k = e.key.toLowerCase(); if (e.ctrlKey || e.metaKey) { if (k === 'a') { e.preventDefault(); run('all'); } if (k === 'o') { e.preventDefault(); run('open'); } return; } if (e.altKey) return;
   if (k === 'escape') { if (document.querySelector('.info,.pick')) return closeInfo(); if (tool !== 'sel') return setTool('sel'); return run('clr'); }
-  const m = { s: 'sel', l: 'cut', d: 'pan', g: 'rot', z: 'zoom', f: 'fit', e: 'ext', n: 'ids', p: 'ps', 1: 'v2', 2: 'v1', 3: 'v0', 4: 'v3d', pageup: 'up', pagedown: 'dn', '+': 'zin', '-': 'zout' }[k]; if (m) { e.preventDefault(); run(m); }
+  const m = { s: 'sel', l: 'cut', d: 'pan', g: 'rot', z: 'zoom', f: 'fit', e: 'ext', n: 'ids', p: 'ps', 1: 'v2', 2: 'v1', 3: 'v0', 4: 'v3d', pageup: 'up', pagedown: 'dn', '.': 'lnext', ',': 'lprev', '+': 'zin', '-': 'zout' }[k]; if (m) { e.preventDefault(); run(m); }
 });
 $('#units').innerHTML = UN.map((u, i) => `<option value="${i}">${u[0]}</option>`).join(''); $('#units').onchange = e => { U = UN[e.target.value]; if (M) { panes.forEach(p => p.head()); rebuild(); side(); closeInfo(); } };
-$('#case').onchange = e => { cs = e.target.value; O.loads = true; if (tab === 'vis') pVis(); draw(); };
+$('#case').onchange = e => setCase(e.target.value);
 const retheme = () => { if (M) { colors(); rebuild(); side(); } else readC(); };
 new MutationObserver(retheme).observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] }); matchMedia('(prefers-color-scheme:dark)').addEventListener('change', retheme);
 const ro = new ResizeObserver(() => { if (M) { panes.slice(0, nP).forEach(p => { const w = p.w, h = p.h; p.size(); if (w && p.w && Math.abs(p.w - w) + Math.abs(p.h - h) > 2) p.cam.s *= Math.max(w / p.w, h / p.h) > 1.6 ? 1.6 : Math.max(w / p.w, h / p.h); }); draw(); } }); ro.observe($('#stage'));

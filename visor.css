@@ -17,6 +17,7 @@ nav>div>button:hover,nav>div>button[aria-expanded=true]{background:#fff;color:va
 .drop button{display:flex;justify-content:space-between;gap:24px;width:100%;text-align:left;padding:7px 14px}
 .drop button:hover,.drop button:focus-visible{background:var(--zone)}
 .drop button[aria-checked=true]::after{content:"✓"}
+.drop button[role=menuitemradio] span{flex:1}.drop button[role=menuitemradio]::after{content:"";width:12px}.drop button[role=menuitemradio][aria-checked=true]::after{content:"✓"}#cl{max-height:46vh;overflow:auto;margin-top:8px;padding:0 6px}#cl small{color:var(--dim)}
 .drop kbd{font:inherit;color:var(--dim)}.drop hr{border:0;border-top:1px solid var(--line);margin:4px 0}
 #fname{margin-left:auto;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 #tools{display:flex;gap:2px;padding:4px 12px;border-bottom:1px solid var(--line);background:var(--zone);overflow-x:auto;flex:none;scrollbar-width:thin}

@@ -13,6 +13,7 @@ Se necesita conexión a internet, porque three.js 0.147 y las fuentes se cargan 
 - 1, 2 o 4 ventanas en 3D, planta o alzado, con avance plano por plano.
 - Secciones extruidas, rótulos, ejes locales, apoyos y cargas por caso o combinación.
 - Selección por clic, ventana, línea de corte, número, grupo, sección o plano.
+- Menú **Cargas** para elegir cada caso o combinación y verlo dibujado en el modelo.
 - Copia de la selección como lista de STAAD o como tabla.
 
 El menú de ayuda lista los controles de ratón y teclado.
