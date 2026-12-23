@@ -15,6 +15,7 @@ Se necesita conexión a internet, porque three.js 0.147 y las fuentes se cargan 
 - Selección por clic, ventana, línea de corte, número, grupo, sección o plano.
 - Menú **Cargas** para elegir cada caso o combinación y verlo dibujado en el modelo.
 - Botón de la casa para volver a la vista inicial, sin selección ni cargas.
+- **Aislar** la selección para ver solo esos objetos, y volver a ver todo.
 - Copia de la selección como lista de STAAD o como tabla.
 
 El menú de ayuda lista los controles de ratón y teclado.
