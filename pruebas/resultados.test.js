@@ -34,8 +34,8 @@ test('desplazamientos en cm, reacciones y esfuerzos de placa', () => {
                     VONT       VONB        SX         SY        SXY
                    TRESCAT    TRESCAB
       9     1       1.00       2.00       3.00       4.00       5.00
-                    0.00       0.00       6.00       7.00       8.00
+                    9.00      10.00       6.00       7.00       8.00
                     0.00       0.00
         TOP : SMAX=      1.00 SMIN=      1.00 TMAX=      1.00 ANGLE=   1.0`).loads.get('1');
-  assert.deepEqual(r.U.get(5), [.02, 0, 0, .001, 0, 0]); assert.deepEqual(r.R.get(5).slice(0, 3), [1, 2, 3]); assert.deepEqual(r.P.get(9), [1, 2, 3, 4, 5, 6, 7, 8]);
+  assert.deepEqual(r.U.get(5), [.02, 0, 0, .001, 0, 0]); assert.deepEqual(r.R.get(5).slice(0, 3), [1, 2, 3]); assert.deepEqual(r.P.get(9), [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 2]);
 });

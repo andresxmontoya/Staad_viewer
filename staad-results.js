@@ -15,6 +15,8 @@
   /* Dos columnas pueden quedar pegadas por el signo; si falta incluso el signo, el renglón se descarta. */
   const nums = s => s.trim().replace(/(\d|\.)(?=[+-])/g, '$1 ').split(/\s+/).map(x => /^[+-]?(\d+\.\d*|\.\d+)(E[+-]?\d+)?$/.test(x) ? Number(x) : NaN);
 
+  /* Placas: [SQX, SQY, MX, MY, MXY, SX, SY, SXY, VONT, VONB, suma de principales arriba] en el centro.
+     Lo último sale del renglón TOP y falta si STAAD no lo escribe. */
   function parseStaadResults(text) {
     const loads = new Map(), warnings = [], count = { F: 0, U: 0, R: 0, P: 0 }, un = {};
     let st = '', id = null, ld = null, start = null, last = null, bad = 0;
@@ -33,6 +35,8 @@
       if (h) { fac = factors(h[0]); if (st !== h[0]) { /* un salto de página repite el encabezado y no corta la fila */ if (last !== h[0]) id = ld = start = null; } st = last = fac ? h[0] : ''; continue; }
       if (!st) continue;
       if (/^\s*\d+\. /.test(s) || /END OF LATEST|^\s*\*{6}/.test(s)) { st = last = ''; continue; }
+      const top = st === 'P' && s.match(/TOP\s*:?\s*SMAX\s*=\s*(\S+)\s+SMIN\s*=\s*(\S+)/);
+      if (top) { const o = ld !== null && loads.get(ld), e = o && o.P.get(id), v = (Number(top[1]) + Number(top[2])) * fac[0]; if (e && e.length === 10 && !isNaN(v)) e.push(v); continue; }
       if (/[A-DF-Z]/.test(s)) continue; /* rótulos, TOP y BOTT, números de página */
       const i0 = s.search(/[+-]?\d*\./); if (i0 < 0) continue;
       const ints = s.slice(0, i0).trim().split(/\s+/).filter(Boolean), v = nums(s.slice(i0));
@@ -44,7 +48,7 @@
         const q = v.map((x, k) => x * fac[k]), jt = +ints[ints.length - 1];
         if (!start) start = { n: jt, v: q }; else { get(ld).F.set(id, { a: start.n, b: jt, v: [...start.v, ...q] }); count.F++; start = null; }
       } else if (st === 'P') {
-        if (!ints.length) { const o = ld !== null && loads.get(ld), e = o && o.P.get(id); if (e && v.length === 5 && e.length === 5) e.push(...v.slice(2).map(x => x * fac[0])); continue; }
+        if (!ints.length) { const o = ld !== null && loads.get(ld), e = o && o.P.get(id); if (e && v.length === 5 && e.length === 5) e.push(...[2, 3, 4, 0, 1].map(k => v[k] * fac[0])); continue; }
         if (v.length !== 5 || ints.length > 2) { bad++; continue; }
         if (ints.length === 2) id = +ints[0]; ld = ints[ints.length - 1]; if (id === null) { bad++; continue; }
         get(ld).P.set(id, v.map((x, k) => x * fac[k])); count.P++;
