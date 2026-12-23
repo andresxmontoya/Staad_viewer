@@ -153,7 +153,7 @@ class Pane {
     const ok = i => on(N[i].p) && inL(N[i].p); this.fv = []; this.sv = []; this.nv = []; const un = new Uint8Array(N.length), nh = M.orphanSet || (M.orphanSet = new Set(M.orphans));
     if (O.fr) F.forEach((f, i) => { if (!hid.f[i] && ok(f.a) && ok(f.b)) { this.fv.push(i); un[f.a] = un[f.b] = 1; } });
     if (O.sh) S.forEach((s, i) => { if (!hid.s[i] && s.n.every(ok)) { this.sv.push(i); s.n.forEach(j => un[j] = 1); } });
-    N.forEach((n, i) => { if (!hid.n[i] && ((un[i] || nh.has(n.id)) && ok(i) || (k >= 0 && this.at !== null && ok(i) && O.fr))) this.nv.push(i); });
+    N.forEach((n, i) => { if (!hid.n[i] && ((un[i] || nh.has(n.id) || hid.iso) && ok(i) || (k >= 0 && this.at !== null && ok(i) && O.fr))) this.nv.push(i); });
     this.bar.querySelector('.cnt').textContent = `${fi(this.nv.length)} nudos, ${fi(this.fv.length)} barras, ${fi(this.sv.length)} placas`;
     if (!R) return; this.root.traverse(o => o.geometry && o.geometry.dispose()); this.root.clear();
     const cs_ = rgb(C.sel), me = rgb(C.mesh), cc = {}; for (const c in color) cc[c] = rgb(color[c]);
@@ -262,13 +262,17 @@ function render() {
     if (R) { const b = p.v.getBoundingClientRect(), y = h - (b.bottom - bx.top); R.setViewport(b.left - bx.left, y, p.w, p.h); R.setScissor(b.left - bx.left, y, p.w, p.h); R.setClearColor(new THREE.Color(C.pane), 1); R.clear(); fat.uniforms.vp.value.set(p.w, p.h); mPts.size = Math.max(1.2, Math.min(4.5, p.gap * .22)) * r; R.render(p.scene, c); }
     p.over(); });
 }
-const rebuild = () => { hid.any = KIND.some(k => hid[k].includes(1)); panes.slice(0, nP).forEach(p => p.build()); draw(); };
+const rebuild = () => { hid.any = KIND.some(k => hid[k].includes(1)); panes.slice(0, nP).forEach(p => p.build()); hidUI(); draw(); };
+function hidUI() { /* aviso y botón mientras haya objetos ocultos */
+  let b = $('#hid'); if (!b) { b = el('button', null, 'btn'); b.id = 'hid'; b.type = 'button'; b.onclick = () => A_.unhide(); $('#stage').append(b); }
+  b.hidden = !hid.any; b.innerHTML = `${hid.iso ? 'Selección aislada' : 'Hay objetos ocultos'} <b>Ver todo</b>`; const t = $('#tools [data-k=iso]'); if (t) t.setAttribute('aria-pressed', !!hid.any);
+}
 function setAct(i) { act = i; panes.forEach((p, j) => p.d.classList.toggle('on', j === i)); syncTools(); }
 function layout(first) {
   const def = ['p2', '3d', 'p1', 'p0'], host = $('#panes'); if (nP === 1 && first && !panes.length) def[0] = '3d';
   while (panes.length < nP) panes.push(new Pane(def[panes.length])), panes[panes.length - 1].fresh = 1;
   if (big >= nP) big = -1; const show = big >= 0 ? [panes[big]] : panes.slice(0, nP); host.dataset.n = show.length; host.replaceChildren(...show.map(p => p.d)); if (big >= 0) act = big; if (act >= nP) act = 0; setAct(act);
-  show.forEach(p => { if (first || p.fresh) { p.fresh = 0; p.set(p.type); } else { p.head(); p.build(); p.fit(); } }); draw();
+  show.forEach(p => { if (first || p.fresh) { p.fresh = 0; p.set(p.type); } else { p.head(); p.build(); p.fit(); } }); hidUI(); draw();
 }
 
 /* ---------- Selección ---------- */
@@ -307,14 +311,17 @@ const A_ = {
   nod: () => { const u = selNodes(); if (!u.size) return toast('Seleccione primero barras o placas.'); change(() => u.forEach(i => put('n', i, 1))); },
   supp: () => change(() => N.forEach((n, i) => M.supports.has(n.id) && put('n', i))),
   plane: k => { const u = [...selNodes()]; if (!u.length) return toast('Seleccione primero un nudo del plano.'); const v = [...new Set(u.map(i => Math.round(N[i].p[k] * 1000)))], on = i => v.some(q => Math.abs(N[i].p[k] * 1000 - q) < 3); const on1 = l => v.some(q => l.every(i => Math.abs(N[i].p[k] * 1000 - q) < 3)); change(() => { N.forEach((_, i) => on(i) && put('n', i, 1)); F.forEach((f, i) => on1([f.a, f.b]) && put('f', i, 1)); S.forEach((s, i) => on1(s.n) && put('s', i, 1)); }); },
-  only: () => { if (!count().some(Boolean)) return toast('Seleccione primero los objetos que quiere ver.'); const u = selNodes(); hid.n = hid.n.map((_, i) => u.has(i) ? 0 : 1); hid.f = sel.f.map(v => 1 - v); hid.s = sel.s.map(v => 1 - v); rebuild(); panes[act].fit(); },
+  only: () => { /* aislar: deja a la vista solo lo seleccionado */
+    if (!count().some(Boolean)) return toast('Seleccione primero los objetos que quiere aislar.'); const u = selNodes(); hid.n = hid.n.map((_, i) => u.has(i) ? 0 : 1); hid.f = sel.f.map(v => 1 - v); hid.s = sel.s.map(v => 1 - v); hid.iso = true; rebuild(); side(); panes.slice(0, nP).forEach(p => p.fit(true)); },
+  unhide: () => { KIND.forEach(k => hid[k].fill(0)); hid.iso = false; rebuild(); side(); panes.slice(0, nP).forEach(p => p.fit()); },
+  iso: () => hid.any ? A_.unhide() : A_.only(),
   hide: () => { if (!count().some(Boolean)) return toast('Seleccione primero los objetos que quiere ocultar.'); KIND.forEach(k => sel[k].forEach((v, i) => { if (v) { hid[k][i] = 1; sel[k][i] = 0; } })); afterSel(); },
   reset: () => { /* como recién abierto; conserva unidades, colores y orientación del peralte */
-    if (count().some(Boolean)) prev = snap(); KIND.forEach(k => { sel[k].fill(0); hid[k].fill(0); }); hid.any = false; lim = [[null, null], [null, null], [null, null]];
+    if (count().some(Boolean)) prev = snap(); KIND.forEach(k => { sel[k].fill(0); hid[k].fill(0); }); hid.any = hid.iso = false; lim = [[null, null], [null, null], [null, null]];
     cs = ''; $('#case').value = ''; const { by, sapY } = O; Object.assign(O, O0, { by, sapY }); nP = innerWidth < 860 ? 1 : 2; big = -1; act = 0;
     panes.forEach((p, i) => p.type = i || nP > 1 ? ['p2', '3d', 'p1', 'p0'][i] : '3d');
     closeInfo(); $('#toast').classList.remove('on'); setTool('sel'); layout(true); side(); status(); syncTools(); },
-  show: () => { KIND.forEach(k => hid[k].fill(0)); lim = [[null, null], [null, null], [null, null]]; side(); rebuild(); panes.slice(0, nP).forEach(p => p.fit()); },
+  show: () => { KIND.forEach(k => hid[k].fill(0)); hid.iso = false; lim = [[null, null], [null, null], [null, null]]; side(); rebuild(); panes.slice(0, nP).forEach(p => p.fit()); },
   fit: () => panes[act].fit(), fitS: () => count().some(Boolean) ? panes[act].fit(true) : toast('No hay objetos seleccionados.'),
   zin: () => zoomAt(panes[act], .8), zout: () => zoomAt(panes[act], 1.25)
 };
@@ -396,10 +403,10 @@ function pSel() {
   const L = f.reduce((a, i) => a + F[i].L, 0), vol = f.reduce((a, i) => a + (F[i].sec ? F[i].sec.A * F[i].L : 0), 0) + s.reduce((a, i) => a + S[i].A * S[i].m.th, 0), W = f.reduce((a, i) => a + weight('f', i), 0) + s.reduce((a, i) => a + weight('s', i), 0), ar = s.reduce((a, i) => a + S[i].A, 0);
   const lists = [['Nudos', n.map(i => N[i].id)], ['Barras', f.map(i => F[i].id)], ['Placas', s.map(i => S[i].id)]].filter(l => l[1].length).map(([t, a]) => [t, staadList(a), a.length]);
   const bySec = new Map(); f.forEach(i => { const o = bySec.get(F[i].m.sec) || [0, 0]; o[0]++; o[1] += F[i].L; bySec.set(F[i].m.sec, o); });
-  $('#p-sel').innerHTML = `<table>${f.length ? `<tr><th>Longitud de barras</th><td>${L_(L, 2)}</td></tr>` : ''}${s.length ? `<tr><th>Área de placas</th><td>${Q_(ar, 0, 2, 2)}</td></tr>` : ''}${vol ? `<tr><th>Volumen</th><td>${Q_(vol, 0, 3, 2)}</td></tr>` : ''}${W ? `<tr><th>Peso propio</th><td>${F_(W, 2)}</td></tr>` : ''}</table>`
+  $('#p-sel').innerHTML = `<div class="btns" id="iso"><button class="btn pri" data-a="only">Aislar</button><button class="btn" data-a="hide">Ocultar</button>${hid.any ? '<button class="btn" data-a="unhide">Ver todo</button>' : ''}</div><table>${f.length ? `<tr><th>Longitud de barras</th><td>${L_(L, 2)}</td></tr>` : ''}${s.length ? `<tr><th>Área de placas</th><td>${Q_(ar, 0, 2, 2)}</td></tr>` : ''}${vol ? `<tr><th>Volumen</th><td>${Q_(vol, 0, 3, 2)}</td></tr>` : ''}${W ? `<tr><th>Peso propio</th><td>${F_(W, 2)}</td></tr>` : ''}</table>`
     + (vol ? '<p>Suma de objetos completos entre nudos, sin descontar traslapos en las uniones.</p>' : '') + (bySec.size ? `<h2>Barras por sección</h2><table>${[...bySec].map(([k, o]) => `<tr><th>${esc(k || 'Sin sección')}</th><td>${fi(o[0])}</td><td>${L_(o[1], 2)}</td></tr>`).join('')}</table>` : '')
     + lists.map(([t, x, k], i) => `<h2>${t} (${fi(k)})</h2><pre>${esc(x)}</pre><button class="btn" data-l="${i}">Copiar lista STAAD</button>`).join('') + `<div class="btns"><button class="btn" data-t="1">Copiar tabla para Excel</button></div>`;
-  $('#p-sel').onclick = e => { const d = e.target.dataset; if (d.l) copy(lists[d.l][1]); if (d.t) copy([['Tipo', 'Número', 'Nudos', 'Sección', 'Material', `Longitud (${U[4]}) o área (${U[4]}²)`, `Peso (${U[3]})`], ...n.map(i => ['Nudo', N[i].id, ax.from(N[i].p).map(v => +(v / U[2]).toFixed(4)).join(' ; '), '', '', '', '']), ...f.map(i => ['Barra', F[i].id, `${N[F[i].a].id} ; ${N[F[i].b].id}`, F[i].m.sec, F[i].m.mat, +(F[i].L / U[2]).toFixed(4), +(weight('f', i) / U[1]).toFixed(4)]), ...s.map(i => ['Placa', S[i].id, S[i].n.map(j => N[j].id).join(' ; '), S[i].sec, S[i].m.mat, +(S[i].A / U[2] ** 2).toFixed(4), +(weight('s', i) / U[1]).toFixed(4)])].map(r => r.map(v => typeof v === 'number' ? String(v).replace('.', ',') : v).join('\t')).join('\n')); };
+  $('#p-sel').onclick = e => { const d = e.target.dataset; if (d.a) return A_[d.a](); if (d.l) copy(lists[d.l][1]); if (d.t) copy([['Tipo', 'Número', 'Nudos', 'Sección', 'Material', `Longitud (${U[4]}) o área (${U[4]}²)`, `Peso (${U[3]})`], ...n.map(i => ['Nudo', N[i].id, ax.from(N[i].p).map(v => +(v / U[2]).toFixed(4)).join(' ; '), '', '', '', '']), ...f.map(i => ['Barra', F[i].id, `${N[F[i].a].id} ; ${N[F[i].b].id}`, F[i].m.sec, F[i].m.mat, +(F[i].L / U[2]).toFixed(4), +(weight('f', i) / U[1]).toFixed(4)]), ...s.map(i => ['Placa', S[i].id, S[i].n.map(j => N[j].id).join(' ; '), S[i].sec, S[i].m.mat, +(S[i].A / U[2] ** 2).toFixed(4), +(weight('s', i) / U[1]).toFixed(4)])].map(r => r.map(v => typeof v === 'number' ? String(v).replace('.', ',') : v).join('\t')).join('\n')); };
 }
 function pVis() {
   const ck = (k, t) => `<label><input type="checkbox" id="o-${k}" data-o="${k}" ${O[k] ? 'checked' : ''}>${t}</label>`;
@@ -419,7 +426,7 @@ const T = [['side', 'Panel lateral', ic('<path d="M4 5h16v14H4zM10 5v14"/>')], 0
 ['zin', 'Acercar', ic('<circle cx="10" cy="10" r="6"/><path d="M15 15l5 5M7 10h6M10 7v6"/>')], ['zout', 'Alejar', ic('<circle cx="10" cy="10" r="6"/><path d="M15 15l5 5M7 10h6"/>')], ['fit', 'Ver todo el modelo', ic('<path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5"/><rect x="9" y="9" width="6" height="6"/>')], 0,
 ['v3d', 'Vista 3D', '3D'], ['v2', '', ''], ['v1', '', ''], ['v0', '', ''], ['dn', 'Plano anterior', ic('<path d="M6 9l6 6 6-6"/>')], ['up', 'Plano siguiente', ic('<path d="M6 15l6-6 6 6"/>')], 0,
 ['all', 'Seleccionar todo', 'Todo'], ['ps', 'Recuperar la selección anterior', 'Anterior'], ['clr', 'Limpiar la selección', 'Limpiar'], 0,
-['reset', 'Volver al estado original: sin selección ni cargas (O)', ic('<path d="M3 11.5L12 4l9 7.5M6 9.5V20h12V9.5M10 20v-6h4v6"/>')], ['ext', 'Secciones extruidas', ic('<path d="M4 8l8-4 8 4v9l-8 4-8-4zM4 8l8 4 8-4M12 12v9"/>')], ['shrink', 'Objetos encogidos', ic('<path d="M4 4h16v16H4z" stroke-dasharray="2 3"/><path d="M8 8h8v8H8z"/>')], ['ln', 'Números de nudo', 'N°n'], ['lf', 'Números de barra', 'N°b'], ['ls', 'Números de placa', 'N°p'], 0,
+['reset', 'Volver al estado original: sin selección ni cargas (O)', ic('<path d="M3 11.5L12 4l9 7.5M6 9.5V20h12V9.5M10 20v-6h4v6"/>')], ['ext', 'Secciones extruidas', ic('<path d="M4 8l8-4 8 4v9l-8 4-8-4zM4 8l8 4 8-4M12 12v9"/>')], ['iso', 'Aislar la selección, o volver a ver todo (I)', ic('<path d="M8 8h8v8H8z" fill="currentColor"/><path d="M4 8V4h4M16 4h4v4M20 16v4h-4M8 20H4v-4"/>')], ['shrink', 'Objetos encogidos', ic('<path d="M4 4h16v16H4z" stroke-dasharray="2 3"/><path d="M8 8h8v8H8z"/>')], ['ln', 'Números de nudo', 'N°n'], ['lf', 'Números de barra', 'N°b'], ['ls', 'Números de placa', 'N°p'], 0,
 ['w1', 'Una ventana', ic('<path d="M4 5h16v14H4z"/>')], ['w2', 'Dos ventanas', ic('<path d="M4 5h16v14H4zM12 5v14"/>')], ['w4', 'Cuatro ventanas', ic('<path d="M4 5h16v14H4zM12 5v14M4 12h16"/>')]];
 function run(k) {
   if (k === 'side') { if (innerWidth > 860) { const a = $('#side'); a.hidden = !a.hidden; } else $('#side').classList.toggle('open'); requestAnimationFrame(() => panes.slice(0, nP).forEach(p => p.size())); return draw(); }
@@ -438,7 +445,7 @@ function syncTools() {
 }
 const MENU = () => { return [
   ['Archivo', [['open', 'Abrir archivo .std…', 'Ctrl O']]],
-  ['Ver', [['v3d', 'Vista 3D'], ['v2', 'Planta ' + pn(2)], ['v1', 'Alzado ' + pn(1)], ['v0', 'Alzado ' + pn(0)], ['up', 'Plano siguiente', 'Re Pág'], ['dn', 'Plano anterior', 'Av Pág'], 0, ['fit', 'Ver todo', 'F'], ['fitS', 'Acercar a la selección'], ['zoom', 'Ampliar una ventana', 'Z'], 0, ['only', 'Mostrar solo la selección'], ['hide', 'Ocultar la selección'], ['show', 'Restaurar la vista completa'], ['reset', 'Volver al estado original', 'O'], 0, ['persp', 'Perspectiva', , 1], ['ext', 'Secciones extruidas', 'E', 1]]],
+  ['Ver', [['v3d', 'Vista 3D'], ['v2', 'Planta ' + pn(2)], ['v1', 'Alzado ' + pn(1)], ['v0', 'Alzado ' + pn(0)], ['up', 'Plano siguiente', 'Re Pág'], ['dn', 'Plano anterior', 'Av Pág'], 0, ['fit', 'Ver todo', 'F'], ['fitS', 'Acercar a la selección'], ['zoom', 'Ampliar una ventana', 'Z'], 0, ['only', 'Aislar la selección', 'I'], ['hide', 'Ocultar la selección'], ['unhide', 'Volver a ver todo'], ['show', 'Quitar ocultos y límites'], ['reset', 'Volver al estado original', 'O'], 0, ['persp', 'Perspectiva', , 1], ['ext', 'Secciones extruidas', 'E', 1]]],
   ['Seleccionar', [['all', 'Todo', 'Ctrl A'], ['ps', 'Selección anterior', 'P'], ['inv', 'Invertir'], ['clr', 'Limpiar', 'Esc'], 0, ['k_n', 'Todos los nudos'], ['k_f', 'Todas las barras'], ['k_s', 'Todas las placas'], ['supp', 'Nudos con apoyo'], 0, ['ids', 'Por número, grupo o rango…', 'N'], ['cut', 'Con línea de corte', 'L'], ['pl2', `En el plano ${pn(2)} del nudo elegido`], ['pl1', `En el plano ${pn(1)} del nudo elegido`], ['pl0', `En el plano ${pn(0)} del nudo elegido`], 0, ['same', 'De la misma sección'], ['par', 'Barras paralelas a la elegida'], ['conn', 'Conectados a la selección'], ['nod', 'Nudos de la selección'], 0, ['minus', 'Quitar en vez de agregar', , 1]]],
   ['Cargas', loadMenu()],
   ['Ayuda', [['keys', 'Ratón y teclado']]]]; };
@@ -456,7 +463,7 @@ function dlgIds() {
     for (let i = 0; i < t.length; i++) { if (t[i] === 'TO' || t[i] === 'BY') continue; if (t[i][0] === '_') { const g = M.groups.get(t[i]); g ? g[gk].forEach(has) : miss.push(t[i]); continue; } if (!/^\d+$/.test(t[i])) { miss.push(t[i]); continue; } if (t[i + 1] === 'TO' && +t[i + 2]) { const a = +t[i], b = +t[i + 2], by = t[i + 3] === 'BY' ? +t[i + 4] || 1 : 1; ix.forEach((q, id) => { if (id >= a && id <= b && (id - a) % by === 0) out.push(q); }); i += by > 1 ? 4 : 2; } else has(+t[i]); }
     if (out.length) change(() => out.forEach(i => put(k, i))); if (miss.length) toast('No existen: ' + miss.slice(0, 8).join(', ') + (miss.length > 8 ? '…' : '')); else if (!out.length) toast('Ningún objeto en ese rango.'); d.returnValue = ''; };
 }
-function dlgHelp() { const d = $('#dlg'); d.onclose = null; d.innerHTML = `<h2>Ratón y teclado</h2><form class="f" method="dialog"><table>${[['Clic', 'Agrega o quita un objeto'], ['Ventana hacia la derecha', 'Toma lo que queda completo dentro'], ['Ventana hacia la izquierda', 'Toma también lo que toca'], ['Ctrl + clic', 'Lista los objetos superpuestos'], ['Clic derecho', 'Propiedades y cargas del objeto'], ['Rueda', 'Acerca y aleja en el cursor'], ['Botón central', 'Desplaza'], ['Arrastrar con el derecho', 'Gira en 3D'], ['Dos dedos', 'Desplaza y amplía'], ['Mantener pulsado', 'Propiedades en pantalla táctil'], ['Re Pág y Av Pág', 'Plano siguiente y anterior'], ['Teclas . y ,', 'Caso de carga siguiente y anterior'], ['1, 2, 3, 4', 'Planta, alzados y 3D'], ['S, L, D, G, Z', 'Seleccionar, corte, desplazar, girar, ampliar'], ['F, E, N, P, Esc', 'Ver todo, extruir, por número, anterior, limpiar'], ['O', 'Volver al estado original']].map(r => `<tr><th>${r[0]}</th><td>${r[1]}</td></tr>`).join('')}</table><div class="btns"><button class="btn pri">Cerrar</button></div></form>`; d.showModal(); }
+function dlgHelp() { const d = $('#dlg'); d.onclose = null; d.innerHTML = `<h2>Ratón y teclado</h2><form class="f" method="dialog"><table>${[['Clic', 'Agrega o quita un objeto'], ['Ventana hacia la derecha', 'Toma lo que queda completo dentro'], ['Ventana hacia la izquierda', 'Toma también lo que toca'], ['Ctrl + clic', 'Lista los objetos superpuestos'], ['Clic derecho', 'Propiedades y cargas del objeto'], ['Rueda', 'Acerca y aleja en el cursor'], ['Botón central', 'Desplaza'], ['Arrastrar con el derecho', 'Gira en 3D'], ['Dos dedos', 'Desplaza y amplía'], ['Mantener pulsado', 'Propiedades en pantalla táctil'], ['Re Pág y Av Pág', 'Plano siguiente y anterior'], ['Teclas . y ,', 'Caso de carga siguiente y anterior'], ['1, 2, 3, 4', 'Planta, alzados y 3D'], ['S, L, D, G, Z', 'Seleccionar, corte, desplazar, girar, ampliar'], ['F, E, N, P, Esc', 'Ver todo, extruir, por número, anterior, limpiar'], ['I', 'Aislar la selección o volver a ver todo'], ['O', 'Volver al estado original']].map(r => `<tr><th>${r[0]}</th><td>${r[1]}</td></tr>`).join('')}</table><div class="btns"><button class="btn pri">Cerrar</button></div></form>`; d.showModal(); }
 let tt; function toast(s) { const t = $('#toast'); t.textContent = s; t.classList.add('on'); clearTimeout(tt); tt = setTimeout(() => t.classList.remove('on'), 3200); }
 async function copy(s) { try { await navigator.clipboard.writeText(s); toast('Copiado al portapapeles.'); } catch (_) { const t = el('textarea'); t.value = s; document.body.append(t); t.select(); let ok = false; try { ok = document.execCommand('copy'); } catch (e) { } t.remove(); toast(ok ? 'Copiado al portapapeles.' : 'El navegador no permitió copiar. Seleccione el texto a mano.'); } }
 
@@ -468,7 +475,7 @@ let dg = 0; addEventListener('dragenter', e => { e.preventDefault(); dg++; docum
 addEventListener('keydown', e => {
   if (e.target.matches('input,select,textarea') || $('#dlg').open) return; const k = e.key.toLowerCase(); if (e.ctrlKey || e.metaKey) { if (k === 'a') { e.preventDefault(); run('all'); } if (k === 'o') { e.preventDefault(); run('open'); } return; } if (e.altKey) return;
   if (k === 'escape') { if (document.querySelector('.info,.pick')) return closeInfo(); if (tool !== 'sel') return setTool('sel'); return run('clr'); }
-  const m = { s: 'sel', l: 'cut', d: 'pan', g: 'rot', z: 'zoom', f: 'fit', e: 'ext', n: 'ids', o: 'reset', p: 'ps', 1: 'v2', 2: 'v1', 3: 'v0', 4: 'v3d', pageup: 'up', pagedown: 'dn', '.': 'lnext', ',': 'lprev', '+': 'zin', '-': 'zout' }[k]; if (m) { e.preventDefault(); run(m); }
+  const m = { s: 'sel', l: 'cut', d: 'pan', g: 'rot', z: 'zoom', f: 'fit', e: 'ext', n: 'ids', o: 'reset', i: 'iso', p: 'ps', 1: 'v2', 2: 'v1', 3: 'v0', 4: 'v3d', pageup: 'up', pagedown: 'dn', '.': 'lnext', ',': 'lprev', '+': 'zin', '-': 'zout' }[k]; if (m) { e.preventDefault(); run(m); }
 });
 $('#units').innerHTML = UN.map((u, i) => `<option value="${i}">${u[0]}</option>`).join(''); $('#units').onchange = e => { U = UN[e.target.value]; if (M) { panes.forEach(p => p.head()); rebuild(); side(); closeInfo(); } };
 $('#case').onchange = e => setCase(e.target.value);
