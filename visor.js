@@ -1,4 +1,4 @@
-/* Visor STAAD: ventanas, selección y despliegue. Usa window.parseStaad (staad-parser.js) y three.js.
+/* Visor STAAD: ventanas, selección y despliegue. Usa window.parseStaad (staad-parser.js), window.parseStaadResults (staad-results.js) y three.js.
    Las coordenadas de dibujo tienen siempre Z vertical; `ax` traduce a los ejes globales de STAAD. */
 {
 const $ = s => document.querySelector(s), el = (t, h, c) => { const e = document.createElement(t); if (h != null) e.innerHTML = h; if (c) e.className = c; return e; };
@@ -17,11 +17,11 @@ const Q_ = (v, f, l, d) => q_(v, f, l, d) + ' ' + FLu(f, l);
 /* ---------- Estado ---------- */
 let M = null, ax, N, F, S, sel, hid, prev = null, fileText = '', fileName = '', color = {}, facts = {};
 const KIND = ['n', 'f', 's'], NAME = { n: ['nudo', 'nudos'], f: ['barra', 'barras'], s: ['placa', 'placas'] };
-const O = { ext: false, fill: true, shrink: false, nodes: true, sup: true, axes: false, rel: true, ln: false, lf: false, ls: false, lsec: false, loads: true, vals: true, sapY: true, by: 'sec', fr: true, sh: true, persp: false, minus: false };
+const O = { ext: false, fill: true, shrink: false, nodes: true, sup: true, axes: false, rel: true, ln: false, lf: false, ls: false, lsec: false, loads: true, vals: true, sapY: true, def: false, by: 'sec', fr: true, sh: true, persp: false, minus: false };
 const O0 = { ...O };
 let tool = 'sel', cs = '', nP = 2, panes = [], act = 0, lim = [[null, null], [null, null], [null, null]], big = -1;
 const css = n => getComputedStyle(probe[n]).color, probe = {};
-for (const n of ['pane', 'ink', 'dim', 'act', 'sel', 'mesh', 'load', 'sup']) { probe[n] = el('i'); probe[n].style.cssText = `display:none;color:var(--${n})`; document.body.append(probe[n]); }
+for (const n of ['pane', 'ink', 'dim', 'act', 'sel', 'mesh', 'load', 'sup', 'rpos', 'rneg', 'rmid']) { probe[n] = el('i'); probe[n].style.cssText = `display:none;color:var(--${n})`; document.body.append(probe[n]); }
 let C = {}; const readC = () => { for (const n in probe) C[n] = css(n); const d = isDark(); PAL = d ? PD : PL; };
 const isDark = () => { const t = document.documentElement.dataset.theme; return t ? t === 'dark' : matchMedia('(prefers-color-scheme:dark)').matches; };
 const PL = ['#1240e0', '#c25a00', '#00806a', '#7a3fd0', '#8a6d00', '#0085b8', '#a03a5a', '#4d7a16', '#5a5f78', '#b04ac0'], PD = ['#7f9bff', '#ff9d4a', '#36cfae', '#bb90ff', '#dcc04a', '#53c6f2', '#f08aa6', '#9fd05a', '#aab1cc', '#e08af0'];
@@ -32,7 +32,7 @@ const rgb = c => { const k = new THREE.Color(c); return [k.r, k.g, k.b]; };
 function loadText(text, name, keep) {
   let m; try { m = parseStaad(text); } catch (e) { return toast('No se pudo leer el archivo: ' + e.message); }
   if (!m.nodes.size) return toast('El archivo no contiene coordenadas de nudos de STAAD (JOINT COORDINATES).');
-  M = m; fileText = text; fileName = name;
+  M = m; fileText = text; fileName = name; RS = null; RC = {}; rq = ''; O.def = false;
   ax = M.zUp ? { n: ['X', 'Y', 'Z'], to: p => p, from: p => p, sg: [1, 1, 1], ix: [0, 1, 2] } : { n: ['X', 'Z', 'Y'], to: p => [p[0], -p[2], p[1]], from: p => [p[0], p[2], -p[1]], sg: [1, -1, 1], ix: [0, 2, 1] };
   N = [...M.nodes].map(([id, p]) => ({ id, p: ax.to(p) })); const ni = new Map(N.map((n, i) => [n.id, i]));
   F = [...M.members].map(([id, m]) => ({ id, a: ni.get(m.a), b: ni.get(m.b), m, sec: M.sections.get(m.sec), mat: M.materials.get(m.mat.toUpperCase()) }));
@@ -69,9 +69,9 @@ const orient = f => { const d = Math.abs(N[f.a].p[2] - N[f.b].p[2]) / (f.L || 1)
 function colors() { readC(); color = {}; let i = 0; const put = k => { if (!(k in color)) color[k] = PAL[i++ % PAL.length]; }; F.forEach(f => put(catF(f))); S.forEach(s => put(catS(s))); }
 
 /* Ejes locales. lit=true: convención literal de STAAD; si no, la orientación de dibujo elegida. */
-function axes(f, lit) {
+function axes(f, lit, sap = O.sapY) {
   const x = V.unit(V.sub(N[f.b].p, N[f.a].p)), vert = Math.hypot(x[0], x[1]) < 1e-3; let y, z;
-  if (M.zUp && (lit || !O.sapY)) { if (vert) y = [0, 1, 0]; else y = V.unit(V.cross([0, 0, 1], x)); z = V.cross(x, y); }
+  if (M.zUp && (lit || !sap)) { if (vert) y = [0, 1, 0]; else y = V.unit(V.cross([0, 0, 1], x)); z = V.cross(x, y); }
   else if (M.zUp && vert) { y = [1, 0, 0]; z = V.cross(x, y); }
   else { z = vert ? [0, -1, 0] : V.unit(V.cross(x, [0, 0, 1])); y = V.cross(z, x); }
   const b = f.m.beta * Math.PI / 180; if (b) { const c = Math.cos(b), s = Math.sin(b), y2 = V.add(V.mul(y, c), z, s); z = V.add(V.mul(z, c), y, -s); y = y2; }
@@ -93,6 +93,7 @@ const fat = new THREE.ShaderMaterial({
 });
 const mFill = new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide, transparent: true, opacity: .3, depthWrite: false });
 const mSolid = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1 });
+const mCont = new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1 });
 const mPts = new THREE.PointsMaterial({ size: 4, sizeAttenuation: false, vertexColors: true });
 
 function fatGeo(list) { /* [a,b,rgb,ancho,punteada] */
@@ -157,10 +158,12 @@ class Pane {
     this.bar.querySelector('.cnt').textContent = `${fi(this.nv.length)} nudos, ${fi(this.fv.length)} barras, ${fi(this.sv.length)} placas`;
     if (!R) return; this.root.traverse(o => o.geometry && o.geometry.dispose()); this.root.clear();
     const cs_ = rgb(C.sel), me = rgb(C.mesh), cc = {}; for (const c in color) cc[c] = rgb(color[c]);
+    const df = O.def && RS ? defo() : null, ext = O.ext && !df, ghost = df ? me : null, pc = PQ[rq] && RS ? contour() : null, np = df ? i => df.at(i) : i => N[i].p, ctri = [], ctc = [];
     const ln = [], tri = [], tc = [], t3 = (a, b, c, col) => { tri.push(...a, ...b, ...c); tc.push(...col, ...col, ...col); }, edge = new Set();
     this.fv.forEach(i => {
-      const f = F[i], s = sel.f[i], col = s ? cs_ : cc[catF(f)]; let a = N[f.a].p, b = N[f.b].p; if (O.shrink) { const d = V.sub(b, a); a = V.add(a, d, .1); b = V.add(b, d, -.1); }
-      if (O.ext && f.sec) {
+      const f = F[i], s = sel.f[i], col = s ? cs_ : cc[catF(f)]; let a = N[f.a].p, b = N[f.b].p;
+      if (df) { ln.push([a, b, ghost, 1]); const q = df.bar(i); for (let j = 1; j < q.length; j++) ln.push([q[j - 1], q[j], col, s ? 4 : 2.2]); return; } if (O.shrink) { const d = V.sub(b, a); a = V.add(a, d, .1); b = V.add(b, d, -.1); }
+      if (ext && f.sec) {
         const [, y, z] = axes(f), P = f.sec.poly, at = (o, q) => V.add(V.add(o, y, q[0]), z, q[1]), A = P.map(q => at(a, q)), B = P.map(q => at(b, q)), n = P.length;
         const caps = f.sec.caps || (f.sec.caps = THREE.ShapeUtils.triangulateShape(P.map(q => new THREE.Vector2(...q)), []));
         for (let j = 0; j < n; j++) { const m = (j + 1) % n; t3(A[j], B[j], B[m], col); t3(A[j], B[m], A[m], col); }
@@ -173,13 +176,17 @@ class Pane {
       const c = V.add(a, V.sub(b, a), Math.max(0, Math.min(1, (z - a[2]) / (b[2] - a[2])))), [, y, w] = axes(f), Q = f.sec.poly.map(q => V.add(V.add(c, y, q[0]), w, q[1])), col = sel.f[i] ? cs_ : cc[catF(f)]; Q.forEach((q, j) => ln.push([q, Q[(j + 1) % Q.length], col, 2]));
     });
     this.sv.forEach(i => {
-      const p = S[i], s = sel.s[i], col = s ? cs_ : cc[catS(p)]; let Q = p.n.map(j => N[j].p); if (O.shrink) Q = Q.map(q => V.add(q, V.sub(p.c, q), .15)); const n = Q.length;
-      if (O.ext && p.m.th) { const h = p.m.th / 2, T = Q.map(q => V.add(q, p.v, h)), D = Q.map(q => V.add(q, p.v, -h)); for (let j = 1; j < n - 1; j++) { t3(T[0], T[j], T[j + 1], col); t3(D[0], D[j + 1], D[j], col); } for (let j = 0; j < n; j++) { const m = (j + 1) % n, a = p.n[j], b = p.n[m]; if (O.shrink || (M.ec || edgeCount()).get(a < b ? a * 1e7 + b : b * 1e7 + a) < 2 || hid.any) { t3(T[j], D[j], D[m], col); t3(T[j], D[m], T[m], col); } } if (s) for (let j = 0; j < n; j++) ln.push([T[j], T[(j + 1) % n], cs_, 2]); else for (let j = 0; j < n; j++) ln.push([T[j], T[(j + 1) % n], col.map(v => v * .6), 1], [D[j], D[(j + 1) % n], col.map(v => v * .6), 1]); }
-      else { if (O.fill || s) for (let j = 1; j < n - 1; j++) t3(Q[0], Q[j], Q[j + 1], col); for (let j = 0; j < n; j++) { const m = (j + 1) % n; if (s) ln.push([Q[j], Q[m], cs_, 2.4, 1]); else { const a = p.n[j], b = p.n[m], e = a < b ? a * 1e7 + b : b * 1e7 + a; if (O.shrink || !edge.has(e)) { edge.add(e); ln.push([Q[j], Q[m], me, 1]); } } } }
+      const p = S[i], s = sel.s[i], kc = pc && pc.col(i), col = kc || (s ? cs_ : cc[catS(p)]); let Q = p.n.map(np); if (O.shrink) Q = Q.map(q => V.add(q, V.sub(p.c, q), .15)); const n = Q.length;
+      if (df) for (let j = 0; j < n; j++) { const a = p.n[j], b = p.n[(j + 1) % n], e = (a < b ? a * 1e7 + b : b * 1e7 + a) + .5; if (!edge.has(e)) { edge.add(e); ln.push([N[a].p, N[b].p, ghost, .6]); } }
+      if (kc) for (let j = 1; j < n - 1; j++) { ctri.push(...Q[0], ...Q[j], ...Q[j + 1]); ctc.push(...kc, ...kc, ...kc); }
+      if (ext && p.m.th && !kc) { const h = p.m.th / 2, T = Q.map(q => V.add(q, p.v, h)), D = Q.map(q => V.add(q, p.v, -h)); for (let j = 1; j < n - 1; j++) { t3(T[0], T[j], T[j + 1], col); t3(D[0], D[j + 1], D[j], col); } for (let j = 0; j < n; j++) { const m = (j + 1) % n, a = p.n[j], b = p.n[m]; if (O.shrink || (M.ec || edgeCount()).get(a < b ? a * 1e7 + b : b * 1e7 + a) < 2 || hid.any) { t3(T[j], D[j], D[m], col); t3(T[j], D[m], T[m], col); } } if (s) for (let j = 0; j < n; j++) ln.push([T[j], T[(j + 1) % n], cs_, 2]); else for (let j = 0; j < n; j++) ln.push([T[j], T[(j + 1) % n], col.map(v => v * .6), 1], [D[j], D[(j + 1) % n], col.map(v => v * .6), 1]); }
+      else { if ((O.fill || s) && !kc) for (let j = 1; j < n - 1; j++) t3(Q[0], Q[j], Q[j + 1], col); for (let j = 0; j < n; j++) { const m = (j + 1) % n; if (s) ln.push([Q[j], Q[m], cs_, 2.4, 1]); else { const a = p.n[j], b = p.n[m], e = a < b ? a * 1e7 + b : b * 1e7 + a; if (O.shrink || !edge.has(e)) { edge.add(e); ln.push([Q[j], Q[m], me, 1]); } } } }
     });
-    if (tri.length) { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(tri, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(tc, 3)); if (O.ext) g.computeVertexNormals(); this.root.add(new THREE.Mesh(g, O.ext ? mSolid : mFill)); }
+    this.dl = BQ[rq] && RS ? this.diagrams(ln, tri, tc) : null;
+    if (ctri.length) { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(ctri, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(ctc, 3)); this.root.add(new THREE.Mesh(g, mCont)); }
+    if (tri.length) { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(tri, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(tc, 3)); if (ext) g.computeVertexNormals(); this.root.add(new THREE.Mesh(g, ext ? mSolid : mFill)); }
     if (ln.length) { const m = new THREE.Mesh(fatGeo(ln), fat); m.frustumCulled = false; this.root.add(m); }
-    if (O.nodes && this.nv.length) { const g = new THREE.BufferGeometry(), p = [], c = [], a = rgb(C.ink); this.nv.forEach(i => { p.push(...N[i].p); c.push(...(sel.n[i] ? cs_ : a)); }); g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(c, 3)); this.root.add(new THREE.Points(g, mPts)); }
+    if (O.nodes && this.nv.length) { const g = new THREE.BufferGeometry(), p = [], c = [], a = rgb(C.ink); this.nv.forEach(i => { p.push(...np(i)); c.push(...(sel.n[i] ? cs_ : a)); }); g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(c, 3)); this.root.add(new THREE.Points(g, mPts)); }
   }
   over() { /* símbolos y textos en 2D */
     const x = this.x, r = devicePixelRatio || 1, w = this.w, h = this.h; x.setTransform(r, 0, 0, r, 0, 0); x.clearRect(0, 0, w, h); x.font = '500 12px Inter,sans-serif'; x.textBaseline = 'middle';
@@ -192,12 +199,48 @@ class Pane {
     if (O.rel) { x.strokeStyle = C.ink; x.fillStyle = C.pane; x.lineWidth = 1.3; this.fv.forEach(i => { const q = F[i].m.rel; if (!q) return; const a = at(F[i].a), b = at(F[i].b), l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1, t = Math.min(.4, 10 / l); [['START', t], ['END', 1 - t]].forEach(([e, t]) => { if (q[e] || q.BOTH) { x.beginPath(); x.arc(a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, 3.4, 0, 7); x.fill(); x.stroke(); } }); }); }
     const xs = Math.max(1.6, Math.min(5, this.gap * .28)); x.strokeStyle = C.sel; x.lineWidth = xs < 3 ? 1.2 : 2; x.beginPath(); this.nv.forEach(i => { if (sel.n[i]) { const p = at(i); if (vis(p)) { x.moveTo(p[0] - xs, p[1] - xs); x.lineTo(p[0] + xs, p[1] + xs); x.moveTo(p[0] + xs, p[1] - xs); x.lineTo(p[0] - xs, p[1] + xs); } } }); x.stroke();
     if (O.loads && cs) this.loads(x, at, vis, text);
+    if (RS && (rq || O.def)) this.results(x, at, vis, text);
     if (O.axes) this.fv.forEach(i => { const f = F[i], c = this.P(f.c); if (!vis(c)) return; axes(f).forEach((d, j) => arrow(x, c, dirPx(this, f.c, d, 24), ['#e0342a', '#12a150', '#2f6bff'][j], 5)); });
     if (O.lf || O.lsec) this.fv.forEach(i => { const f = F[i], c = this.P(f.c); if (vis(c)) text([O.lf && f.id, O.lsec && (f.m.sec || 'sin sección')].filter(Boolean).join('  '), c[0], c[1] - 9, color[catF(f)], 1); });
     if (O.ln) this.nv.forEach(i => { const p = at(i); if (vis(p)) text(String(N[i].id), p[0] + 6, p[1] - 8, C.ink); });
     if (O.ls || (O.lsec && this.sv.length)) this.sv.forEach(i => { const c = this.P(S[i].c); if (vis(c)) text([O.ls && S[i].id, O.lsec && S[i].sec].filter(Boolean).join('  '), c[0], c[1], C.dim, 1); });
     const B = this.B, o = [48, h - 48]; [0, 1, 2].forEach(k => { const e = [0, 0, 0]; e[k] = ax.sg[k]; const d = [V.dot(e, B.r) * 24, -V.dot(e, B.u) * 24]; if (Math.hypot(...d) < 3) return; arrow(x, o, d, C.ink, 5); x.fillStyle = C.ink; x.textAlign = 'center'; x.fillText(ax.n[k], o[0] + d[0] * 1.42, o[1] + d[1] * 1.42); x.textAlign = 'left'; });
     if (this.rb) { const [a, b, c, d] = this.rb, win = c >= a || this.rbT === 'zoom'; x.strokeStyle = C.act; x.lineWidth = 1.4; x.setLineDash(win ? [] : [6, 4]); if (this.rbT === 'cut') { x.beginPath(); x.moveTo(a, b); x.lineTo(c, d); x.stroke(); } else { x.globalAlpha = .1; x.fillStyle = C.act; x.fillRect(a, b, c - a, d - b); x.globalAlpha = 1; x.strokeRect(a, b, c - a, d - b); } x.setLineDash([]); }
+  }
+  /* Diagramas sobre las barras. Los momentos se dibujan del lado en tracción. */
+  diagrams(ln, tri, tc) {
+    const q = BQ[rq], g = forces(); if (!g) return []; const k = g.max[q.i] ? .09 * M.R * rk / g.max[q.i] : 0, cp = rgb(C.rpos), cn = rgb(C.rneg), d = this.basis().d, out = [];
+    this.fv.forEach(i => {
+      if (!g.has[i]) return; const f = F[i], A = N[f.a].p, x = V.unit(V.sub(N[f.b].p, A)), ax_ = axR(f); let n = V.mul(ax_[q.ax], q.sg);
+      if (this.k >= 0 && Math.abs(V.dot(n, d)) > .7) n = V.unit(V.cross(d, x)); /* de canto no se vería */
+      const D = diag(i, q.i), at = s => V.add(A, x, s), P = D.map(([s, v]) => V.add(at(s), n, v * k)); let hi = 0;
+      D.forEach(([s, v], j) => {
+        if (Math.abs(v) > Math.abs(D[hi][1])) hi = j; if (!j) return; const [r, u] = D[j - 1], seg = (s0, p0, s1, p1, w) => { const c = w >= 0 ? cp : cn, a = at(s0), b = at(s1); tri.push(...a, ...p0, ...p1, ...a, ...p1, ...b); for (let m = 0; m < 6; m++) tc.push(...c); ln.push([p0, p1, c, 1.6]); };
+        if (u * v < 0) { const t = u / (u - v), z = r + (s - r) * t; seg(r, P[j - 1], z, at(z), u); seg(z, at(z), s, P[j], v); } else seg(r, P[j - 1], s, P[j], u + v);
+      });
+      const e = D.length - 1; [[0, 1], [e, 1], [hi, 1]].forEach(([j]) => { if (j === 0 || j === e) ln.push([at(D[j][0]), P[j], D[j][1] >= 0 ? cp : cn, 1.2]); }); new Set([hi, 0, e]).forEach(j => { if (Math.abs(D[j][1]) > g.max[q.i] * 1e-3) out.push([P[j], D[j][1]]); });
+    });
+    return out.sort((a, b) => Math.abs(b[1]) - Math.abs(a[1])).slice(0, 1500);
+  }
+  results(x, at, vis, text) {
+    const c = curCase(), q = BQ[rq] || PQ[rq], out = [], sp = c && parts() && parts().some(p => p.sp); let bar = null;
+    out.push(c ? (c.combo ? 'Combinación ' : 'Caso ') + c.id + ' ' + c.title : 'Elija un caso o una combinación');
+    const rng = (get, ids, unit, nm) => { let a = [Infinity, 0], b = [-Infinity, 0]; ids.forEach(i => get(i, (v) => { if (v < a[0]) a = [v, i]; if (v > b[0]) b = [v, i]; })); if (b[0] === -Infinity) return out.push('Sin resultados para los objetos de esta vista'); out.push(`Máx ${unit(b[0])} en ${nm(b[1])}`, `Mín ${unit(a[0])} en ${nm(a[1])}`); };
+    if (c && !parts()) out.push(missing());
+    else if (c && BQ[rq]) {
+      const g = forces(); out.push(`${q.n} (${FLu(q.f, q.l)})` + (q.h ? `: ${q.h}` : '')); if (g) { rng((i, f) => g.has[i] && diag(i, q.i).forEach(d => f(d[1])), this.fv, v => q_(v, q.f, q.l, 2), i => 'barra ' + F[i].id); const n = this.fv.filter(i => g.has[i] && diag(i, q.i).apx).length; if (n) out.push(`${fi(n)} barras con trazo aproximado entre extremos`); }
+      if (sp) out.push('Con espectro: signos de STAAD y recta entre extremos'); if (O.vals && this.dl) this.dl.forEach(([p, v]) => { const s = this.P(p); if (vis(s)) text(q_(v, q.f, q.l, 2), s[0] + 3, s[1] - 7, v >= 0 ? C.rpos : C.rneg); });
+    } else if (c && PQ[rq]) {
+      const g = contour(); out.push(`${q.n} (${pUnit(q)}), en el centro de cada placa`); rng((i, f) => g.has(i) && f(g.v(i)), this.sv, v => q_(v, q.f, q.l, 3), i => 'placa ' + S[i].id); bar = g;
+      if (sp) out.push('Con espectro: signos de STAAD'); if (O.vals && this.gap > 34) this.sv.forEach(i => { if (!g.has(i)) return; const p = this.P(S[i].c); if (vis(p)) text(q_(g.v(i), q.f, q.l, 2), p[0], p[1], C.ink, 1); });
+    } else if (c && rq === 'R') {
+      const g = combine('R', 6); out.push(`Reacciones en los apoyos (${U[3]})`); if (g) { let m = 0; const ids = this.nv.filter(i => g.has[i]); ids.forEach(i => { for (let k = 0; k < 3; k++) m = Math.max(m, Math.abs(g.v[i * 6 + k])); });
+        const sum = [0, 0, 0]; ids.forEach(i => { const p = at(i); for (let k = 0; k < 3; k++) { const v = g.v[i * 6 + k]; sum[k] += v; if (!m || Math.abs(v) < m * 1e-3 || !vis(p)) continue; const w = dirPx(this, N[i].p, V.mul(gdir('XYZ'[k]), Math.sign(v)), 12 + 30 * Math.abs(v) / m); if (Math.hypot(...w) < 5) { if (O.vals) text(`${'XYZ'[k]} ${q_(v, 1, 0, 2)}`, p[0] + 8, p[1] + 12, C.sup); continue; } arrow(x, [p[0] - w[0], p[1] - w[1]], w, C.sup, 5); if (O.vals) text(q_(v, 1, 0, 2), p[0] - w[0] + 4, p[1] - w[1] + 6, C.sup); } });
+        if (!ids.length) out.push('No hay apoyos en esta vista'); else out.push('Suma en la vista: ' + sum.map((v, k) => `${'XYZ'[k]} ${q_(v, 1, 0, 1)}`).join(', ')); if (sp && ids.length) out.push('Con espectro: valores máximos, su suma no es el cortante basal'); }
+    }
+    if (c && O.def && parts()) { const g = defo(); if (g) { out.push(`Deformada × ${nf(g.k, g.k < 10 ? 1 : 0)}. Máx ${nf(g.m * 1000, 2)} mm en nudo ${N[g.i].id}`); if (sp && !rq) out.push('Con espectro: magnitudes sin signo, no es una forma real'); } else out.push('El archivo no trae desplazamientos para este caso'); }
+    const y0 = 7; out.forEach((s, i) => { const tw = Math.min(this.w - 24, x.measureText(s).width); x.globalAlpha = .86; x.fillStyle = C.pane; x.fillRect(6, y0 + i * 17, tw + 10, 18); x.globalAlpha = 1; x.fillStyle = C.ink; x.fillText(s, 11, y0 + 9 + i * 17, this.w - 24); });
+    if (bar && bar.max) { const y = y0 + out.length * 17 + 6, w = Math.min(22, (this.w - 30) / 11); for (let i = 0; i < 11; i++) { const c = bar.pal[i]; x.fillStyle = `rgb(${c.map(v => Math.round(v * 255))})`; x.fillRect(11 + i * w, y, w, 12); } x.fillStyle = C.ink; const t = v => q_(v, q.f, q.l, 2); x.fillText(t(-bar.max), 11, y + 21); x.textAlign = 'center'; x.fillText('0', 11 + 5.5 * w, y + 21); x.textAlign = 'right'; x.fillText(t(bar.max), 11 + 11 * w, y + 21); x.textAlign = 'left'; }
   }
   loads(x, at, vis, text) {
     const its = caseItems(), on = this.on || (this.on = {}); on.n = new Set(this.nv); on.f = new Set(this.fv); on.s = new Set(this.sv);
@@ -226,27 +269,150 @@ class Pane {
 function edgeCount() { const m = new Map(); S.forEach(s => s.n.forEach((a, j) => { const b = s.n[(j + 1) % s.n.length], k = a < b ? a * 1e7 + b : b * 1e7 + a; m.set(k, (m.get(k) || 0) + 1); })); return M.ec = m; }
 const dirPx = (p, o, d, L) => { const B = p.B; return [V.dot(d, B.r) * L, -V.dot(d, B.u) * L]; };
 function arrow(x, a, d, col, s) { const l = Math.hypot(...d); if (l < 2) return; const u = [d[0] / l, d[1] / l], e = [a[0] + d[0], a[1] + d[1]]; x.strokeStyle = x.fillStyle = col; x.lineWidth = 1.5; x.beginPath(); x.moveTo(...a); x.lineTo(e[0] - u[0] * s, e[1] - u[1] * s); x.stroke(); x.beginPath(); x.moveTo(...e); x.lineTo(e[0] - u[0] * s * 1.6 - u[1] * s * .7, e[1] - u[1] * s * 1.6 + u[0] * s * .7); x.lineTo(e[0] - u[0] * s * 1.6 + u[1] * s * .7, e[1] - u[1] * s * 1.6 - u[0] * s * .7); x.fill(); }
+/* ---------- Resultados del análisis (.ANL) ---------- */
+/* i: posición en [N, Vy, Vz, T, My, Mz]; ax y sg: hacia dónde se dibuja un valor positivo, en ejes locales */
+const BQ = {
+  N: { n: 'Fuerza axial', i: 0, f: 1, l: 0, ax: 1, sg: 1, h: 'positivo tracción' }, VY: { n: 'Cortante Vy', i: 1, f: 1, l: 0, ax: 1, sg: 1 }, VZ: { n: 'Cortante Vz', i: 2, f: 1, l: 0, ax: 2, sg: 1 },
+  T: { n: 'Torsión', i: 3, f: 1, l: 1, ax: 1, sg: 1 }, BMY: { n: 'Momento My', i: 4, f: 1, l: 1, ax: 2, sg: 1, h: 'dibujado del lado en tracción' }, BMZ: { n: 'Momento Mz', i: 5, f: 1, l: 1, ax: 1, sg: -1, h: 'dibujado del lado en tracción' }
+};
+const PQ = {
+  PMX: { n: 'Momento Mx', i: 2, f: 1, l: 0, m: 1 }, PMY: { n: 'Momento My', i: 3, f: 1, l: 0, m: 1 }, PMXY: { n: 'Momento Mxy', i: 4, f: 1, l: 0, m: 1 }, PQX: { n: 'Esfuerzo cortante SQx', i: 0, f: 1, l: -2 }, PQY: { n: 'Esfuerzo cortante SQy', i: 1, f: 1, l: -2 },
+  PSX: { n: 'Esfuerzo de membrana Sx', i: 5, f: 1, l: -2 }, PSY: { n: 'Esfuerzo de membrana Sy', i: 6, f: 1, l: -2 }, PSXY: { n: 'Esfuerzo de membrana Sxy', i: 7, f: 1, l: -2 }
+};
+const pUnit = q => q.m ? `${U[3]}·${U[4]}/${U[4]}` : FLu(q.f, q.l);
+let RS = null, RC = {}, rq = '', rk = 1; /* resultados leídos, valores ya calculados del caso actual, magnitud elegida y factor de escala */
+const memo = (k, fn) => { if (RC.cs !== cs) RC = { cs }; return k in RC ? RC[k] : (RC[k] = fn()); };
+
+function loadResults(text, name) {
+  if (!M) return toast('Abra primero el modelo .std y después sus resultados.');
+  const r = parseStaadResults(text), c = r.count; if (!(c.F + c.U + c.R + c.P)) { dlgRes('Este archivo no trae tablas de resultados. STAAD solo las escribe si el .std tiene comandos PRINT.'); return; }
+  const L = new Map(); let bad = 0, ok = 0; const known = new Set([...M.loads, ...M.combos].map(l => l.id)), extra = [];
+  r.loads.forEach((o, id) => {
+    if (!known.has(id)) extra.push(id); const t = { n: 0 }; L.set(id, t); const mk = (w, n) => ({ v: new Float64Array(w * n), has: new Uint8Array(n) });
+    const fill = (k, w, ix, n) => { if (!o[k].size) return; const a = t[k] = mk(w, n); o[k].forEach((v, id) => { const i = ix.get(id); if (i === undefined || v.length < Math.min(w, 5)) return bad++; a.v.set(v, i * w); a.has[i] = 1; ok++; }); };
+    fill('U', 6, M.ix.n, N.length); fill('R', 6, M.ix.n, N.length); fill('P', 8, M.ix.s, S.length);
+    if (o.F.size) { const a = t.F = mk(12, F.length); o.F.forEach((e, id) => { const i = M.ix.f.get(id), f = i === undefined ? null : F[i]; if (!f || N[f.a].id !== e.a || N[f.b].id !== e.b) return bad++; a.v.set(e.v, i * 12); a.has[i] = 1; ok++; }); }
+  });
+  if (!ok || bad > ok * .02) return toast('Los resultados no corresponden a este modelo: no coinciden las barras, placas o nudos.');
+  /* Varios .ANL del mismo modelo se suman: el último leído reemplaza lo repetido */
+  if (RS) RS.L.forEach((t, id) => { const n = L.get(id); if (!n) L.set(id, t); else for (const k of ['F', 'U', 'R', 'P']) if (!n[k] && t[k]) n[k] = t[k]; });
+  RS = { L, name: name, eps: r.eps, warn: [...r.warnings, ...(bad ? [`${bad} resultados son de objetos que no están en el modelo.`] : []), ...(extra.length ? [`Casos del archivo que no están en el modelo: ${extra.slice(0, 8).join(', ')}.`] : [])] };
+  RC = {}; RS.lit = localAxes(); const any = k => [...L.values()].some(t => t[k]);
+  if (!cs || !parts()) { const f = M.loads.find(l => L.has(l.id)) || M.combos.find(l => L.has(l.id)); if (f) { cs = (f.combo ? 'C' : '') + f.id; $('#case').value = cs; } }
+  O.loads = false; rq = any('F') ? 'BMZ' : any('P') ? 'PMX' : any('R') ? 'R' : ''; if (!rq) O.def = true; side(); rebuild();
+  toast(`Resultados leídos: ${fi(L.size)} ${L.size === 1 ? 'caso' : 'casos'}.` + (RS.warn.length ? ' Hay avisos en el Explorador.' : ' Elija qué ver en el menú Resultados.'));
+}
+const isSpec = l => l.items.some(i => /^SPECTRUM|^TIME HISTORY/i.test(i.raw || ''));
+/* De qué casos leídos sale el caso actual: [{ id, k, sp }]. null si falta alguno. */
+function parts() {
+  return memo('parts', () => {
+    const c = curCase(); if (!c || !RS) return null; const out = new Map(); let ok = true, sp = false;
+    const add = (id, k, d) => { const l = M.loads.find(l => l.id === id); if (l) { const s = isSpec(l); sp = sp || s; if (!RS.L.has(id)) ok = false; const o = out.get(id) || { id, k: 0, sp: s }; o.k += k; out.set(id, o); return; } const b = M.combos.find(l => l.id === id); if (!b || b.how || d > 6) { ok = false; return; } b.items.forEach(([i, f]) => add(i, k * f, d + 1)); };
+    add(c.id, 1, 0); if (ok && out.size) return [...out.values()]; return RS.L.has(c.id) ? [{ id: c.id, k: 1, sp, direct: true }] : null;
+  });
+}
+const missing = () => { const c = curCase(), m = []; if (c && c.combo && !c.how) { const go = (c, d) => c.items.forEach(([id]) => { const b = M.combos.find(l => l.id === id); if (b && d < 6) go(b, d + 1); else if (!RS.L.has(id) && !m.includes(id)) m.push(id); }); go(c, 0); } return m.length ? `El archivo no trae los casos ${m.slice(0, 8).join(', ')}` : 'El archivo no trae resultados de este caso'; };
+/* Superposición lineal de los casos: es lo que hace LOAD COMB */
+function combine(kind, w, sp) {
+  return memo(kind + (sp === undefined ? '' : sp), () => {
+    const ps = parts(); if (!ps) return null; const n = kind === 'F' ? F.length : kind === 'P' ? S.length : N.length, v = new Float64Array(n * w), has = new Uint8Array(n).fill(1);
+    for (const p of ps) { const a = RS.L.get(p.id)[kind]; if (!a) return null; for (let i = 0; i < n; i++) has[i] &= a.has[i]; if (sp === undefined || !!p.sp === sp) for (let i = 0; i < v.length; i++) v[i] += a.v[i] * p.k; }
+    return { v, has };
+  });
+}
+/* Cargas de barra del caso, en ejes locales. El peso propio y lo demás salen del equilibrio en diag(). */
+const axR = f => axes(f, RS.lit, true);
+function barLoads() {
+  return memo('bl', () => {
+    const m = new Map(); caseItems().forEach(({ i, k }) => { if (i.k !== 'member' || !/^(UNI|LIN|TRAP|CON)$/.test(i.q)) return; i.ids.forEach(id => {
+      const j = M.ix.f.get(id); if (j === undefined) return; const f = F[j], e = axR(f), g = /^(G|P)/.test(i.dir), n = 'XYZ'.indexOf(i.dir.slice(-1)), d = g ? gdir('XYZ'[n]) : null; let u = g ? e.map(a => V.dot(a, d)) : [0, 1, 2].map(q => +(q === n));
+      if (i.dir[0] === 'P') u = V.mul(u, Math.sqrt(Math.max(0, 1 - V.dot(e[0], d) ** 2))); const v = i.v, L = f.L, w = [], put = (a, b, p, q) => b > a && w.push({ a, b: Math.min(b, L), p: V.mul(u, p * k), q: V.mul(u, q * k) });
+      if (i.q === 'CON') w.push({ a: v[1] === undefined ? L / 2 : v[1], P: V.mul(u, v[0] * k) }); else if (i.q === 'UNI') v[2] ? put(v[1], v[2], v[0], v[0]) : put(0, L, v[0], v[0]); else if (i.q === 'TRAP') v[3] ? put(v[2], v[3], v[0], v[1]) : put(0, L, v[0], v[1]); else if (i.nv === 3 && v[2]) { put(0, L / 2, 0, v[2]); put(L / 2, L, v[2], 0); } else put(0, L, v[0], v[1] || 0);
+      m.set(j, [...(m.get(j) || []), ...w]);
+    }); }); return m;
+  });
+}
+/* Diagrama [[x, valor]…] de una barra. Parte de las fuerzas de extremo de STAAD, aplica las cargas conocidas
+   y reparte el resto del equilibrio como carga uniforme (peso propio). Si no cierra en el extremo final, queda marcado apx. */
+function diag(i, c) {
+  return memo('d' + i, () => {
+    const L = F[i].L, A = combine('F', 12, false).v.subarray(i * 12, i * 12 + 12), E = combine('F', 12, true).v.subarray(i * 12, i * 12 + 12), ps = parts(), ls = barLoads().get(i) || [], one = ps.every(p => p.sp) && ps.length === 1;
+    const G = x => { const g = [0, 0, 0], h = [0, 0, 0]; ls.forEach(l => { const X = x - l.a; if (X < 0) return; for (let k = 0; k < 3; k++) { if (l.P) { g[k] += l.P[k]; h[k] += l.P[k] * X; continue; } const B = l.b - l.a, t = Math.min(X, B), s = (l.q[k] - l.p[k]) / B; g[k] += l.p[k] * t + s * t * t / 2; h[k] += l.p[k] * (X * t - t * t / 2) + s * (X * t * t / 2 - t ** 3 / 3); } }); return [g, h]; };
+    const gL = G(L)[0], r = [0, 1, 2].map(k => { const v = -(A[k] + A[k + 6]) - gL[k]; return Math.abs(v) > RS.eps * 1.5 ? v / L : 0; });
+    const S0 = x => { const [g, h] = G(x), t = x / L; for (let k = 0; k < 3; k++) { g[k] += r[k] * x; h[k] += r[k] * x * x / 2; } return [-A[0] - g[0], A[1] + g[1], A[2] + g[2], -A[3] + (A[9] + A[3]) * t, -A[4] - x * A[2] - h[2], -A[5] + x * A[1] + h[1]]; };
+    const e = S0(L), ey = A[10] - e[4], ez = A[11] - e[5], tol = q => .02 * Math.max(Math.abs(A[q]), Math.abs(A[q + 6])) + RS.eps * 3 * (1 + L); const apx = Math.abs(ey) > tol(4) || Math.abs(ez) > tol(5);
+    const xs = new Set([0, L]); if (ls.length || r.some(Boolean)) for (let j = 1; j < 12; j++) xs.add(L * j / 12); ls.forEach(l => { [l.a, l.b].forEach(x => { if (x > 0 && x < L) { xs.add(x); if (l.P) xs.add(x - 1e-6 * L); } }); });
+    const a0 = [-E[0], E[1], E[2], -E[3], -E[4], -E[5]], a1 = [E[6], -E[7], -E[8], E[9], E[10], E[11]], X = [...xs].sort((a, b) => a - b);
+    const all = X.map(x => { const v = S0(x), t = x / L; v[4] += ey * t; v[5] += ez * t; return v.map((q, k) => q + (one ? Math.abs(a0[k]) + (Math.abs(a1[k]) - Math.abs(a0[k])) * t : a0[k] + (a1[k] - a0[k]) * t)); });
+    return [0, 1, 2, 3, 4, 5].map(k => { const d = X.map((x, j) => [x, all[j][k]]); d.apx = apx && k > 3; return d; });
+  })[c];
+}
+function forces() { const g = parts() && combine('F', 12); if (!g) return null; return memo('max', () => { const max = [0, 0, 0, 0, 0, 0]; F.forEach((f, i) => { if (g.has[i]) for (let c = 0; c < 6; c++) diag(i, c).forEach(d => max[c] = Math.max(max[c], Math.abs(d[1]))); }); return { ...g, max }; }); }
+/* Con Z vertical hay dos lecturas de los ejes y, z locales. El peso de las barras horizontales dice cuál usó STAAD. */
+function localAxes() {
+  if (!M.zUp) return true; let y = 0, z = 0; const u = [0, 0, 1];
+  M.loads.forEach(l => { const a = RS.L.get(l.id) && RS.L.get(l.id).F; if (!a || isSpec(l) || !l.items.some(i => i.k === 'self' && i.dir === 'Z')) return; F.forEach((f, i) => { if (!a.has[i] || f.m.beta || Math.abs(V.dot(V.unit(V.sub(N[f.b].p, N[f.a].p)), u)) > .1) return; const o = i * 12, r = k => Math.abs(a.v[o + k] + a.v[o + k + 6]); if (Math.max(r(1), r(2)) < RS.eps * 4) return; r(1) > r(2) ? y++ : z++; }); });
+  return !(y > z);
+}
+function contour() {
+  return memo('ct' + rq, () => {
+    const q = PQ[rq], g = parts() && combine('P', 8), v = i => g.v[i * 8 + q.i], has = i => !!g && !!g.has[i]; let max = 0; S.forEach((_, i) => { if (has(i)) max = Math.max(max, Math.abs(v(i))); });
+    const a = rgb(C.rneg), m = rgb(C.rmid), b = rgb(C.rpos), pal = Array.from({ length: 11 }, (_, i) => { const t = (i - 5) / 5, c = t < 0 ? a : b; return m.map((x, k) => x + (c[k] - x) * Math.abs(t)); });
+    return { v, has, max, pal, col: i => has(i) ? pal[max ? Math.min(10, Math.floor((v(i) / max + 1) * 5.5)) : 5] : null };
+  });
+}
+function defo() {
+  const g = parts() && combine('U', 6); if (!g) return null; const b = memo('um', () => { let m = 0, i = 0; N.forEach((_, j) => { const d = Math.hypot(g.v[j * 6], g.v[j * 6 + 1], g.v[j * 6 + 2]); if (d > m) { m = d; i = j; } }); return { m, i }; });
+  const k = b.m ? .08 * M.R * rk / b.m : 1, vec = (i, o) => ax.to([g.v[i * 6 + o], g.v[i * 6 + o + 1], g.v[i * 6 + o + 2]]), at = i => V.add(N[i].p, vec(i, 0), k);
+  return { ...b, k, at, bar: i => { /* curva cúbica con los giros de los nudos; recta si la barra tiene liberaciones */
+    const f = F[i], A = N[f.a].p, x = V.unit(V.sub(N[f.b].p, A)), n = f.m.rel || f.m.type ? 1 : 8; if (n === 1) return [at(f.a), at(f.b)]; const ua = vec(f.a, 0), ub = vec(f.b, 0), ta = V.cross(vec(f.a, 3), x), tb = V.cross(vec(f.b, 3), x), xa = V.dot(ua, x), xb = V.dot(ub, x), va = V.add(ua, x, -xa), vb = V.add(ub, x, -xb);
+    return Array.from({ length: n + 1 }, (_, j) => { const t = j / n, t2 = t * t, t3 = t2 * t; let u = V.mul(va, 1 - 3 * t2 + 2 * t3); u = V.add(u, ta, f.L * (t - 2 * t2 + t3)); u = V.add(u, vb, 3 * t2 - 2 * t3); u = V.add(u, tb, f.L * (t3 - t2)); u = V.add(u, x, xa + (xb - xa) * t); return V.add(V.add(A, x, f.L * t), u, k); }); } };
+}
+function setResult(k) { rq = k; if (k || O.def) { O.loads = false; if (!cs || !parts()) { const f = M.loads.find(l => RS.L.has(l.id)); if (f) setCase(f.id); } } if (tab === 'vis') pVis(); rebuild(); }
+function resMenu() {
+  if (!M) return [['open', 'Abra primero un archivo .std…']]; const top = [['open', 'Abrir resultados .ANL…'], ['rhelp', 'Cómo sacarlos de STAAD…']]; if (!RS) return top;
+  const any = k => [...RS.L.values()].some(t => t[k]), it = (k, n) => ['rq_' + k, n, , 2, rq === k], c = curCase(); const o = [...top, 0, it('', 'Sin diagrama')];
+  if (any('F')) o.push(0, ...Object.entries(BQ).map(([k, q]) => it(k, 'Barras: ' + q.n))); if (any('P')) o.push(0, ...Object.entries(PQ).map(([k, q]) => it(k, 'Placas: ' + q.n))); if (any('R')) o.push(0, it('R', 'Reacciones en apoyos'));
+  if (any('U')) o.push(0, ['def', 'Deformada', , 1]); o.push(0, ['rup', 'Ampliar la escala', ']'], ['rdn', 'Reducir la escala', '['], ['vals', 'Mostrar valores', , 1], 0, ['rcomb', c && c.combo ? `Combinación ${c.id} ${c.title}…` : 'Combinación…', fi(M.combos.length)], ['lnext', 'Caso siguiente', '.'], ['lprev', 'Caso anterior', ',']); return o;
+}
+/* Comandos que hacen falta en el .std para que STAAD escriba las tablas */
+function printCommands() { const ids = M.loads.map(l => +l.id).filter(Boolean); return `${ids.length ? 'LOAD LIST ' + staadList(ids) + '\n' : ''}UNIT KN METER\nPRINT JOINT DISPLACEMENTS\nPRINT SUPPORT REACTION\nPRINT MEMBER FORCES${S.length ? '\nPRINT ELEMENT STRESSES' : ''}`; }
+function dlgRes(msg) {
+  const d = $('#dlg'), t = printCommands(); d.onclose = null; d.innerHTML = `<h2>Sacar los resultados de STAAD</h2><form class="f" method="dialog">${msg ? `<p>${esc(msg)}</p>` : ''}<p>1. En una copia del .std, pegue estas líneas después de PERFORM ANALYSIS y antes de FINISH.</p><pre>${esc(t)}</pre><p>2. Corra el análisis. STAAD escribe un archivo .ANL con el mismo nombre, en la misma carpeta.</p><p>3. Abra aquí ese .ANL. El visor calcula las combinaciones a partir de los casos básicos.</p><div class="btns"><button class="btn pri" type="button" id="rc">Copiar las líneas</button><button class="btn">Cerrar</button></div></form>`; d.showModal(); $('#rc').onclick = () => { copy(t); d.close(); };
+}
+/* Tabla de resultados de un objeto para el caso actual */
+function resRows(k, i) {
+  const c = curCase(); if (!RS || !c || !parts()) return ''; const tr = (a, b) => `<tr><th>${a}</th><td>${b}</td></tr>`, r = [];
+  const six = (g, o, nm, l) => nm.map((n, j) => tr(n, Q_(g.v[o + j], 1, j > 2 ? l : 0, 3)));
+  if (k === 'n') { const u = combine('U', 6), q = combine('R', 6); if (u && u.has[i]) { ['X', 'Y', 'Z'].forEach((n, j) => r.push(tr('Desplazamiento ' + n, nf(u.v[i * 6 + j] * 1000, 3) + ' mm'))); ['X', 'Y', 'Z'].forEach((n, j) => r.push(tr('Giro ' + n, nf(u.v[i * 6 + 3 + j], 5) + ' rad'))); } if (q && q.has[i]) r.push(...six(q, i * 6, ['Reacción FX', 'Reacción FY', 'Reacción FZ', 'Reacción MX', 'Reacción MY', 'Reacción MZ'], 1)); }
+  else if (k === 'f') { const g = forces(); if (g && g.has[i]) { const f = F[i], nm = ['Fx', 'Fy', 'Fz', 'Mx', 'My', 'Mz']; r.push(tr('Extremo', `Nudo ${N[f.a].id}<br>Nudo ${N[f.b].id}`)); nm.forEach((n, j) => r.push(tr(n, `${Q_(g.v[i * 12 + j], 1, j > 2 ? 1 : 0, 3)}<br>${Q_(g.v[i * 12 + 6 + j], 1, j > 2 ? 1 : 0, 3)}`))); } }
+  else { const g = combine('P', 8); if (g && g.has[i]) Object.values(PQ).forEach(q => r.push(tr(q.n, q_(g.v[i * 8 + q.i], q.f, q.l, 3) + ' ' + pUnit(q)))); }
+  return r.length ? `<h3>Resultados, ${esc(c.id + ' ' + c.title)}</h3><table>${r.join('')}</table>` + (k === 'f' ? '<p>Fuerzas de extremo con los signos y ejes locales de STAAD.</p>' : '') : '';
+}
+
 /* Menú Cargas: qué contiene cada caso, y cambio de caso */
 const LK = { self: 'Peso propio', joint: 'En nudos', member: 'En barras', plate: 'En placas', temp: 'Temperatura' };
 const loadKinds = l => [...new Set(l.items.map(i => LK[i.k] || (/^SPECTRUM/i.test(i.raw) ? 'Espectro' : 'Otras')))].join(', ') || 'Vacío';
 function setCase(v) {
-  cs = v; O.loads = true; $('#case').value = v; if (tab === 'vis') pVis(); draw();
+  cs = v; const res = RS && (rq || O.def); if (!res) O.loads = true; $('#case').value = v; if (tab === 'vis') pVis(); res ? rebuild() : draw();
   $('#toast').classList.remove('on');
-  if (v && !caseItems().some(({ i }) => /^(joint|member|plate|temp)$/.test(i.k))) toast('Este caso no tiene cargas sobre nudos, barras ni placas. Su contenido se indica en la esquina de la vista.');
+  if (v && !res && !caseItems().some(({ i }) => /^(joint|member|plate|temp)$/.test(i.k))) toast('Este caso no tiene cargas sobre nudos, barras ni placas. Su contenido se indica en la esquina de la vista.');
 }
+/* Desde el menú Cargas se quieren ver las cargas, no los resultados */
+const seeLoads = v => { rq = ''; O.def = false; if (RS) rebuild(); setCase(v); };
 function stepCase(d) { const s = $('#case'), n = s.options.length; setCase(s.options[(s.selectedIndex + d + n) % n].value); }
 function loadMenu() {
   if (!M) return [['open', 'Abra primero un archivo .std…']]; if (!M.loads.length && !M.combos.length) return [['', 'El modelo no tiene casos de carga']];
-  const on = O.loads ? cs : '', c = on && curCase();
+  const on = O.loads && !rq ? cs : '', c = on && curCase();
   return [['lc_', 'Sin cargas', , 2, !on], 0, ...M.loads.map(l => ['lc_' + l.id, l.id + ' ' + l.title, loadKinds(l), 2, on === l.id]),
     ...(M.combos.length ? [0, ['lcomb', c && c.combo ? `Combinación ${c.id} ${c.title}…` : 'Combinación…', fi(M.combos.length), 2, !!(c && c.combo)]] : []),
     0, ['lnext', 'Caso siguiente', '.'], ['lprev', 'Caso anterior', ','], 0, ['vals', 'Mostrar valores', , 1]];
 }
-function dlgCombos() {
+function dlgCombos(use = setCase) {
   const d = $('#dlg'); d.onclose = null; d.innerHTML = '<h2>Elegir combinación</h2><form class="f" method="dialog"><label for="cq">Buscar por número o nombre</label><input type="text" id="cq" autocomplete="off"><div id="cl"></div><div class="btns"><button class="btn" type="button" id="cx">Cerrar</button></div></form>';
   const name = id => (M.loads.find(l => l.id === id) || M.combos.find(l => l.id === id) || {}).title || id;
   const list = () => { const q = $('#cq').value.trim().toUpperCase(), r = M.combos.filter(c => (c.id + ' ' + c.title).toUpperCase().includes(q)); $('#cl').innerHTML = r.slice(0, 100).map(c => `<button type="button" class="row${'C' + c.id === cs ? ' on' : ''}" data-c="C${esc(c.id)}"><span>${esc(c.id + ' ' + c.title)}<br><small>${esc(c.items.map(([id, f]) => `${nf(f)} ${name(id)}`).join(' + ').replace(/\+ -/g, '− '))}</small></span></button>`).join('') + (r.length > 100 ? `<p>Hay ${fi(r.length - 100)} más. Escriba parte del número o del nombre.</p>` : r.length ? '' : '<p>Ninguna combinación coincide.</p>'); };
-  const pick = v => { d.close(); setCase(v); };
+  const pick = v => { d.close(); use(v); };
   $('#cq').oninput = list; $('#cl').onclick = e => { const b = e.target.closest('[data-c]'); if (b) pick(b.dataset.c); }; $('#cx').onclick = () => d.close();
   d.querySelector('form').onsubmit = e => { e.preventDefault(); const b = $('#cl [data-c]'); if (b) pick(b.dataset.c); };
   list(); d.showModal(); $('#cq').focus();
@@ -311,7 +477,7 @@ const A_ = {
   hide: () => { if (!count().some(Boolean)) return toast('Seleccione primero los objetos que quiere ocultar.'); KIND.forEach(k => sel[k].forEach((v, i) => { if (v) { hid[k][i] = 1; sel[k][i] = 0; } })); afterSel(); },
   reset: () => { /* como recién abierto; conserva unidades, colores y orientación del peralte */
     if (count().some(Boolean)) prev = snap(); KIND.forEach(k => { sel[k].fill(0); hid[k].fill(0); }); hid.any = false; lim = [[null, null], [null, null], [null, null]];
-    cs = ''; $('#case').value = ''; const { by, sapY } = O; Object.assign(O, O0, { by, sapY }); nP = innerWidth < 860 ? 1 : 2; big = -1; act = 0;
+    cs = ''; rq = ''; rk = 1; $('#case').value = ''; const { by, sapY } = O; Object.assign(O, O0, { by, sapY }); nP = innerWidth < 860 ? 1 : 2; big = -1; act = 0;
     panes.forEach((p, i) => p.type = i || nP > 1 ? ['p2', '3d', 'p1', 'p0'][i] : '3d');
     closeInfo(); $('#toast').classList.remove('on'); setTool('sel'); layout(true); side(); status(); syncTools(); },
   show: () => { KIND.forEach(k => hid[k].fill(0)); lim = [[null, null], [null, null], [null, null]]; side(); rebuild(); panes.slice(0, nP).forEach(p => p.fit()); },
@@ -365,7 +531,7 @@ function info(p, o, q) {
   else { const s = S[o.i]; row('Nudos', s.n.map(i => N[i].id).join(', ')); row('Espesor', s.m.th ? L_(s.m.th) : 'Sin asignar'); row('Área', Q_(s.A, 0, 2)); mat(s.mat); row('Peso', w ? F_(w) : ''); row('Centro', vec(ax.from(s.c))); row('Grupos', s.grp.map(esc).join('<br>')); }
   const lo = M.loads.flatMap(l => l.items.filter(i => i.ids && i.ids.includes(id) && (o.k === 'n' ? i.k === 'joint' : i.k === 'temp' || i.k === (o.k === 'f' ? 'member' : 'plate'))).map(i => `<tr><th>${esc(l.id + ' ' + l.title)}</th><td>${i.k === 'joint' ? Object.entries(i.f).map(([d, v]) => `${d} ${Q_(v, 1, d[0] === 'F' ? 0 : 1)}`).join('<br>') : i.k === 'temp' ? 'ΔT ' + i.v.map(v => nf(v)).join(' / ') : i.k === 'plate' ? `${esc(i.dir)} ${Q_(i.p, 1, -2)}` : `${i.q} ${esc(i.dir)} ${i.v.map((v, j) => j < i.nv ? Q_(v, 1, { CON: 0, UMOM: 0, CMOM: 1 }[i.q] ?? -1) : L_(v)).join(', ')}`}</td></tr>`));
   if (lo.length) more = `<h3>Cargas asignadas</h3><table>${lo.join('')}</table>`;
-  const e = el('div', `<header><span>${o.k === 'n' ? 'Nudo' : o.k === 'f' ? 'Barra' : 'Placa'} ${id}</span><button aria-label="Cerrar">×</button></header><div><table>${r.join('')}</table>${more}</div>`, 'info'); e.querySelector('button').onclick = closeInfo; place(e, p, q);
+  const e = el('div', `<header><span>${o.k === 'n' ? 'Nudo' : o.k === 'f' ? 'Barra' : 'Placa'} ${id}</span><button aria-label="Cerrar">×</button></header><div><table>${r.join('')}</table>${resRows(o.k, o.i)}${more}</div>`, 'info'); e.querySelector('button').onclick = closeInfo; place(e, p, q);
 }
 const weight = (k, i) => k === 'f' ? (F[i].sec && F[i].mat && F[i].mat.dens ? F[i].sec.A * F[i].L * F[i].mat.dens : 0) : k === 's' ? (S[i].mat && S[i].mat.dens ? S[i].A * S[i].m.th * S[i].mat.dens : 0) : 0;
 
@@ -388,6 +554,7 @@ function pExp() {
   const bx = M.box.map((b, k) => `${ax.n[k]} ${nf((b[1] - b[0]) / U[2], 2)}`).join(' × ');
   $('#p-exp').innerHTML = `<h2>${esc(M.info['JOB NAME'] || M.title || fileName)}</h2><div class="facts"><div><b>${fi(N.length)}</b>nudos</div><div><b>${fi(F.length)}</b>barras</div><div><b>${fi(S.length)}</b>placas</div></div><p>${bx} ${U[4]}. Eje vertical ${M.zUp ? 'Z' : 'Y'}. ${fi(M.loads.length)} ${M.loads.length === 1 ? 'caso' : 'casos'} y ${fi(M.combos.length)} ${M.combos.length === 1 ? 'combinación' : 'combinaciones'}.</p><p>Toque un renglón para seleccionar sus objetos.</p>`
     + sect('Secciones', tally((o, t) => t === 'f' ? o.m.sec || 'Sin sección' : o.sec), 'sec') + sect('Grupos', g, 'grp') + sect('Materiales', tally(o => o.m.mat || 'Sin material'), 'mat') + (sup ? '<h2>Apoyos</h2>' + sup : '')
+    + (RS ? `<h2>Resultados</h2><p>${esc(RS.name)}: ${fi(RS.L.size)} casos.</p>` + RS.warn.map(w => `<p>${esc(w)}</p>`).join('') : '')
     + (M.warnings.length ? '<h2>Avisos de lectura</h2>' + M.warnings.map(w => `<p>${esc(w)}</p>`).join('') : '<h2>Avisos de lectura</h2><p>Ninguno. Todo el archivo se interpretó.</p>');
   $('#p-exp').onclick = e => { const b = e.target.closest('[data-r]'); if (!b) return; const o = rows[b.dataset.r], on = !b.classList.contains('on') && !O.minus; change(() => KIND.forEach(k => (o[k] || []).forEach(i => put(k, i, on)))); };
 }
@@ -398,8 +565,8 @@ function pSel() {
   const bySec = new Map(); f.forEach(i => { const o = bySec.get(F[i].m.sec) || [0, 0]; o[0]++; o[1] += F[i].L; bySec.set(F[i].m.sec, o); });
   $('#p-sel').innerHTML = `<table>${f.length ? `<tr><th>Longitud de barras</th><td>${L_(L, 2)}</td></tr>` : ''}${s.length ? `<tr><th>Área de placas</th><td>${Q_(ar, 0, 2, 2)}</td></tr>` : ''}${vol ? `<tr><th>Volumen</th><td>${Q_(vol, 0, 3, 2)}</td></tr>` : ''}${W ? `<tr><th>Peso propio</th><td>${F_(W, 2)}</td></tr>` : ''}</table>`
     + (vol ? '<p>Suma de objetos completos entre nudos, sin descontar traslapos en las uniones.</p>' : '') + (bySec.size ? `<h2>Barras por sección</h2><table>${[...bySec].map(([k, o]) => `<tr><th>${esc(k || 'Sin sección')}</th><td>${fi(o[0])}</td><td>${L_(o[1], 2)}</td></tr>`).join('')}</table>` : '')
-    + lists.map(([t, x, k], i) => `<h2>${t} (${fi(k)})</h2><pre>${esc(x)}</pre><button class="btn" data-l="${i}">Copiar lista STAAD</button>`).join('') + `<div class="btns"><button class="btn" data-t="1">Copiar tabla para Excel</button></div>`;
-  $('#p-sel').onclick = e => { const d = e.target.dataset; if (d.l) copy(lists[d.l][1]); if (d.t) copy([['Tipo', 'Número', 'Nudos', 'Sección', 'Material', `Longitud (${U[4]}) o área (${U[4]}²)`, `Peso (${U[3]})`], ...n.map(i => ['Nudo', N[i].id, ax.from(N[i].p).map(v => +(v / U[2]).toFixed(4)).join(' ; '), '', '', '', '']), ...f.map(i => ['Barra', F[i].id, `${N[F[i].a].id} ; ${N[F[i].b].id}`, F[i].m.sec, F[i].m.mat, +(F[i].L / U[2]).toFixed(4), +(weight('f', i) / U[1]).toFixed(4)]), ...s.map(i => ['Placa', S[i].id, S[i].n.map(j => N[j].id).join(' ; '), S[i].sec, S[i].m.mat, +(S[i].A / U[2] ** 2).toFixed(4), +(weight('s', i) / U[1]).toFixed(4)])].map(r => r.map(v => typeof v === 'number' ? String(v).replace('.', ',') : v).join('\t')).join('\n')); };
+    + lists.map(([t, x, k], i) => `<h2>${t} (${fi(k)})</h2><pre>${esc(x)}</pre><button class="btn" data-l="${i}">Copiar lista STAAD</button>`).join('') + `<div class="btns"><button class="btn" data-t="1">Copiar tabla para Excel</button>${f.length && RS && parts() && combine('F', 12) ? '<button class="btn" data-r="1">Copiar fuerzas de barras</button>' : ''}</div>`;
+  $('#p-sel').onclick = e => { const d = e.target.dataset; if (d.r) { const g = combine('F', 12), c = curCase(); copy([['Caso', 'Barra', 'Nudo', ...['Fx', 'Fy', 'Fz'].map(x => `${x} (${U[3]})`), ...['Mx', 'My', 'Mz'].map(x => `${x} (${FLu(1, 1)})`)], ...f.filter(i => g.has[i]).flatMap(i => [0, 6].map(o => [c.id + ' ' + c.title, F[i].id, N[o ? F[i].b : F[i].a].id, ...[0, 1, 2, 3, 4, 5].map(j => String(+(g.v[i * 12 + o + j] / U[1] / (j > 2 ? U[2] : 1)).toFixed(4)).replace('.', ','))]))].map(r => r.join('\t')).join('\n')); } if (d.l) copy(lists[d.l][1]); if (d.t) copy([['Tipo', 'Número', 'Nudos', 'Sección', 'Material', `Longitud (${U[4]}) o área (${U[4]}²)`, `Peso (${U[3]})`], ...n.map(i => ['Nudo', N[i].id, ax.from(N[i].p).map(v => +(v / U[2]).toFixed(4)).join(' ; '), '', '', '', '']), ...f.map(i => ['Barra', F[i].id, `${N[F[i].a].id} ; ${N[F[i].b].id}`, F[i].m.sec, F[i].m.mat, +(F[i].L / U[2]).toFixed(4), +(weight('f', i) / U[1]).toFixed(4)]), ...s.map(i => ['Placa', S[i].id, S[i].n.map(j => N[j].id).join(' ; '), S[i].sec, S[i].m.mat, +(S[i].A / U[2] ** 2).toFixed(4), +(weight('s', i) / U[1]).toFixed(4)])].map(r => r.map(v => typeof v === 'number' ? String(v).replace('.', ',') : v).join('\t')).join('\n')); };
 }
 function pVis() {
   const ck = (k, t) => `<label><input type="checkbox" id="o-${k}" data-o="${k}" ${O[k] ? 'checked' : ''}>${t}</label>`;
@@ -419,15 +586,15 @@ const T = [['side', 'Panel lateral', ic('<path d="M4 5h16v14H4zM10 5v14"/>')], 0
 ['zin', 'Acercar', ic('<circle cx="10" cy="10" r="6"/><path d="M15 15l5 5M7 10h6M10 7v6"/>')], ['zout', 'Alejar', ic('<circle cx="10" cy="10" r="6"/><path d="M15 15l5 5M7 10h6"/>')], ['fit', 'Ver todo el modelo', ic('<path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5"/><rect x="9" y="9" width="6" height="6"/>')], 0,
 ['v3d', 'Vista 3D', '3D'], ['v2', '', ''], ['v1', '', ''], ['v0', '', ''], ['dn', 'Plano anterior', ic('<path d="M6 9l6 6 6-6"/>')], ['up', 'Plano siguiente', ic('<path d="M6 15l6-6 6 6"/>')], 0,
 ['all', 'Seleccionar todo', 'Todo'], ['ps', 'Recuperar la selección anterior', 'Anterior'], ['clr', 'Limpiar la selección', 'Limpiar'], 0,
-['reset', 'Volver al estado original: sin selección ni cargas (O)', ic('<path d="M3 11.5L12 4l9 7.5M6 9.5V20h12V9.5M10 20v-6h4v6"/>')], ['ext', 'Secciones extruidas', ic('<path d="M4 8l8-4 8 4v9l-8 4-8-4zM4 8l8 4 8-4M12 12v9"/>')], ['shrink', 'Objetos encogidos', ic('<path d="M4 4h16v16H4z" stroke-dasharray="2 3"/><path d="M8 8h8v8H8z"/>')], ['ln', 'Números de nudo', 'N°n'], ['lf', 'Números de barra', 'N°b'], ['ls', 'Números de placa', 'N°p'], 0,
+['reset', 'Volver al estado original: sin selección, cargas ni diagramas (O)', ic('<path d="M3 11.5L12 4l9 7.5M6 9.5V20h12V9.5M10 20v-6h4v6"/>')], ['ext', 'Secciones extruidas', ic('<path d="M4 8l8-4 8 4v9l-8 4-8-4zM4 8l8 4 8-4M12 12v9"/>')], ['shrink', 'Objetos encogidos', ic('<path d="M4 4h16v16H4z" stroke-dasharray="2 3"/><path d="M8 8h8v8H8z"/>')], ['ln', 'Números de nudo', 'N°n'], ['lf', 'Números de barra', 'N°b'], ['ls', 'Números de placa', 'N°p'], 0,
 ['w1', 'Una ventana', ic('<path d="M4 5h16v14H4z"/>')], ['w2', 'Dos ventanas', ic('<path d="M4 5h16v14H4zM12 5v14"/>')], ['w4', 'Cuatro ventanas', ic('<path d="M4 5h16v14H4zM12 5v14M4 12h16"/>')]];
 function run(k) {
   if (k === 'side') { if (innerWidth > 860) { const a = $('#side'); a.hidden = !a.hidden; } else $('#side').classList.toggle('open'); requestAnimationFrame(() => panes.slice(0, nP).forEach(p => p.size())); return draw(); }
-  if (k === 'open') return $('#file').click(); if (!M) return;
+  if (k === 'open') return $('#file').click(); if (k === 'demo') return demo(); if (!M) return;
   if (/^(sel|cut|pan|rot|zoom)$/.test(k)) return setTool(k); if (k[0] === 'w' && k[1]) { nP = +k[1]; big = -1; return layout(); }
   if (k === 'v3d') return panes[act].set('3d'); if (/^v\d$/.test(k)) return panes[act].set('p' + k[1]); if (k === 'up' || k === 'dn') return panes[act].step(k === 'up' ? 1 : -1);
-  if (/^lc_/.test(k)) return setCase(k.slice(3)); if (k === 'lcomb') return dlgCombos(); if (k === 'lnext' || k === 'lprev') return stepCase(k === 'lnext' ? 1 : -1);
-  if (/^k_/.test(k)) return A_.kind(k[2]); if (/^pl\d/.test(k)) return A_.plane(+k[2]); if (k === 'ids') return dlgIds(); if (k === 'keys') return dlgHelp(); if (k in O) return opt(k); A_[k] && A_[k]();
+  if (/^lc_/.test(k)) return seeLoads(k.slice(3)); if (k === 'lcomb') return dlgCombos(seeLoads); if (k === 'rcomb') return dlgCombos(); if (/^rq_/.test(k)) return setResult(k.slice(3)); if (k === 'rhelp') return dlgRes(); if (k === 'rup' || k === 'rdn') { rk = Math.max(.05, Math.min(50, rk * (k === 'rup' ? 1.5 : 1 / 1.5))); return rebuild(); } if (k === 'lnext' || k === 'lprev') return stepCase(k === 'lnext' ? 1 : -1);
+  if (/^k_/.test(k)) return A_.kind(k[2]); if (/^pl\d/.test(k)) return A_.plane(+k[2]); if (k === 'ids') return dlgIds(); if (k === 'keys') return dlgHelp(); if (k === 'def') { O.def = !O.def; return setResult(rq); } if (k in O) return opt(k); A_[k] && A_[k]();
 }
 function setTool(t) { tool = t; syncTools(); document.querySelectorAll('.view').forEach(v => v.dataset.t = t); if (t === 'rot' && panes[act].k >= 0) toast('Una planta o un alzado no gira. Active una ventana 3D.'); }
 function syncTools() {
@@ -437,10 +604,11 @@ function syncTools() {
   document.querySelectorAll('.view').forEach(v => v.dataset.t = tool);
 }
 const MENU = () => { return [
-  ['Archivo', [['open', 'Abrir archivo .std…', 'Ctrl O']]],
+  ['Archivo', [['open', 'Abrir modelo .std o resultados .ANL…', 'Ctrl O'], ['demo', 'Abrir el pórtico de prueba con resultados']]],
   ['Ver', [['v3d', 'Vista 3D'], ['v2', 'Planta ' + pn(2)], ['v1', 'Alzado ' + pn(1)], ['v0', 'Alzado ' + pn(0)], ['up', 'Plano siguiente', 'Re Pág'], ['dn', 'Plano anterior', 'Av Pág'], 0, ['fit', 'Ver todo', 'F'], ['fitS', 'Acercar a la selección'], ['zoom', 'Ampliar una ventana', 'Z'], 0, ['only', 'Mostrar solo la selección'], ['hide', 'Ocultar la selección'], ['show', 'Restaurar la vista completa'], ['reset', 'Volver al estado original', 'O'], 0, ['persp', 'Perspectiva', , 1], ['ext', 'Secciones extruidas', 'E', 1]]],
   ['Seleccionar', [['all', 'Todo', 'Ctrl A'], ['ps', 'Selección anterior', 'P'], ['inv', 'Invertir'], ['clr', 'Limpiar', 'Esc'], 0, ['k_n', 'Todos los nudos'], ['k_f', 'Todas las barras'], ['k_s', 'Todas las placas'], ['supp', 'Nudos con apoyo'], 0, ['ids', 'Por número, grupo o rango…', 'N'], ['cut', 'Con línea de corte', 'L'], ['pl2', `En el plano ${pn(2)} del nudo elegido`], ['pl1', `En el plano ${pn(1)} del nudo elegido`], ['pl0', `En el plano ${pn(0)} del nudo elegido`], 0, ['same', 'De la misma sección'], ['par', 'Barras paralelas a la elegida'], ['conn', 'Conectados a la selección'], ['nod', 'Nudos de la selección'], 0, ['minus', 'Quitar en vez de agregar', , 1]]],
   ['Cargas', loadMenu()],
+  ['Resultados', resMenu()],
   ['Ayuda', [['keys', 'Ratón y teclado']]]]; };
 function menus() {
   const n = $('#menus'); n.innerHTML = MENU().map((m, i) => `<div><button aria-haspopup="true" aria-expanded="false" data-m="${i}">${m[0]}</button></div>`).join('');
@@ -456,29 +624,31 @@ function dlgIds() {
     for (let i = 0; i < t.length; i++) { if (t[i] === 'TO' || t[i] === 'BY') continue; if (t[i][0] === '_') { const g = M.groups.get(t[i]); g ? g[gk].forEach(has) : miss.push(t[i]); continue; } if (!/^\d+$/.test(t[i])) { miss.push(t[i]); continue; } if (t[i + 1] === 'TO' && +t[i + 2]) { const a = +t[i], b = +t[i + 2], by = t[i + 3] === 'BY' ? +t[i + 4] || 1 : 1; ix.forEach((q, id) => { if (id >= a && id <= b && (id - a) % by === 0) out.push(q); }); i += by > 1 ? 4 : 2; } else has(+t[i]); }
     if (out.length) change(() => out.forEach(i => put(k, i))); if (miss.length) toast('No existen: ' + miss.slice(0, 8).join(', ') + (miss.length > 8 ? '…' : '')); else if (!out.length) toast('Ningún objeto en ese rango.'); d.returnValue = ''; };
 }
-function dlgHelp() { const d = $('#dlg'); d.onclose = null; d.innerHTML = `<h2>Ratón y teclado</h2><form class="f" method="dialog"><table>${[['Clic', 'Agrega o quita un objeto'], ['Ventana hacia la derecha', 'Toma lo que queda completo dentro'], ['Ventana hacia la izquierda', 'Toma también lo que toca'], ['Ctrl + clic', 'Lista los objetos superpuestos'], ['Clic derecho', 'Propiedades y cargas del objeto'], ['Rueda', 'Acerca y aleja en el cursor'], ['Botón central', 'Desplaza'], ['Arrastrar con el derecho', 'Gira en 3D'], ['Dos dedos', 'Desplaza y amplía'], ['Mantener pulsado', 'Propiedades en pantalla táctil'], ['Re Pág y Av Pág', 'Plano siguiente y anterior'], ['Teclas . y ,', 'Caso de carga siguiente y anterior'], ['1, 2, 3, 4', 'Planta, alzados y 3D'], ['S, L, D, G, Z', 'Seleccionar, corte, desplazar, girar, ampliar'], ['F, E, N, P, Esc', 'Ver todo, extruir, por número, anterior, limpiar'], ['O', 'Volver al estado original']].map(r => `<tr><th>${r[0]}</th><td>${r[1]}</td></tr>`).join('')}</table><div class="btns"><button class="btn pri">Cerrar</button></div></form>`; d.showModal(); }
+function dlgHelp() { const d = $('#dlg'); d.onclose = null; d.innerHTML = `<h2>Ratón y teclado</h2><form class="f" method="dialog"><table>${[['Clic', 'Agrega o quita un objeto'], ['Ventana hacia la derecha', 'Toma lo que queda completo dentro'], ['Ventana hacia la izquierda', 'Toma también lo que toca'], ['Ctrl + clic', 'Lista los objetos superpuestos'], ['Clic derecho', 'Propiedades y cargas del objeto'], ['Rueda', 'Acerca y aleja en el cursor'], ['Botón central', 'Desplaza'], ['Arrastrar con el derecho', 'Gira en 3D'], ['Dos dedos', 'Desplaza y amplía'], ['Mantener pulsado', 'Propiedades en pantalla táctil'], ['Re Pág y Av Pág', 'Plano siguiente y anterior'], ['Teclas . y ,', 'Caso de carga siguiente y anterior'], ['Teclas ] y [', 'Ampliar y reducir la escala de los resultados'], ['1, 2, 3, 4', 'Planta, alzados y 3D'], ['S, L, D, G, Z', 'Seleccionar, corte, desplazar, girar, ampliar'], ['F, E, N, P, Esc', 'Ver todo, extruir, por número, anterior, limpiar'], ['O', 'Volver al estado original']].map(r => `<tr><th>${r[0]}</th><td>${r[1]}</td></tr>`).join('')}</table><div class="btns"><button class="btn pri">Cerrar</button></div></form>`; d.showModal(); }
 let tt; function toast(s) { const t = $('#toast'); t.textContent = s; t.classList.add('on'); clearTimeout(tt); tt = setTimeout(() => t.classList.remove('on'), 3200); }
 async function copy(s) { try { await navigator.clipboard.writeText(s); toast('Copiado al portapapeles.'); } catch (_) { const t = el('textarea'); t.value = s; document.body.append(t); t.select(); let ok = false; try { ok = document.execCommand('copy'); } catch (e) { } t.remove(); toast(ok ? 'Copiado al portapapeles.' : 'El navegador no permitió copiar. Seleccione el texto a mano.'); } }
 
 /* ---------- Archivos y arranque ---------- */
-async function openFile(f) { if (!f) return; if (/\.(db|bak|zip|sdb|s2k|b2k)$/i.test(f.name)) return toast('Ese no es un archivo de entrada STAAD. Elija un .std.'); const b = await f.arrayBuffer(); let t; try { t = new TextDecoder('utf-8', { fatal: true }).decode(b); } catch (_) { t = new TextDecoder('windows-1252').decode(b); } loadText(t, f.name); }
+async function openFiles(l) { const a = [...l], std = a.filter(f => !/\.(anl|out)$/i.test(f.name)); for (const f of [...std, ...a.filter(f => !std.includes(f))]) await openFile(f); }
+function demo() { loadText(EJEMPLO.std, 'Pórtico de prueba (no es un proyecto).std'); loadResults(EJEMPLO.anl, EJEMPLO.origen); }
+async function openFile(f) { if (!f) return; if (/\.(db|bak|zip|sdb|s2k|b2k)$/i.test(f.name)) return toast('Ese no es un archivo de entrada STAAD. Elija un .std o un .ANL.'); const b = await f.arrayBuffer(); let t; try { t = new TextDecoder('utf-8', { fatal: true }).decode(b); } catch (_) { t = new TextDecoder('windows-1252').decode(b); } /\.(anl|out)$/i.test(f.name) ? loadResults(t, f.name) : loadText(t, f.name); }
 function welcome() { $('#wait').innerHTML = '<span>Abra un archivo .std para empezar, o arrástrelo a esta ventana.<br><br><button class="btn pri" id="w-open">Abrir archivo .std</button></span>'; $('#w-open').onclick = () => $('#file').click(); }
-$('#file').onchange = e => { openFile(e.target.files[0]); e.target.value = ''; };
-let dg = 0; addEventListener('dragenter', e => { e.preventDefault(); dg++; document.body.classList.add('drag'); }); addEventListener('dragleave', () => { if (--dg <= 0) { dg = 0; document.body.classList.remove('drag'); } }); addEventListener('dragover', e => e.preventDefault()); addEventListener('drop', e => { e.preventDefault(); dg = 0; document.body.classList.remove('drag'); openFile(e.dataTransfer.files[0]); });
+$('#file').onchange = e => { openFiles(e.target.files); e.target.value = ''; };
+let dg = 0; addEventListener('dragenter', e => { e.preventDefault(); dg++; document.body.classList.add('drag'); }); addEventListener('dragleave', () => { if (--dg <= 0) { dg = 0; document.body.classList.remove('drag'); } }); addEventListener('dragover', e => e.preventDefault()); addEventListener('drop', e => { e.preventDefault(); dg = 0; document.body.classList.remove('drag'); openFiles(e.dataTransfer.files); });
 addEventListener('keydown', e => {
   if (e.target.matches('input,select,textarea') || $('#dlg').open) return; const k = e.key.toLowerCase(); if (e.ctrlKey || e.metaKey) { if (k === 'a') { e.preventDefault(); run('all'); } if (k === 'o') { e.preventDefault(); run('open'); } return; } if (e.altKey) return;
   if (k === 'escape') { if (document.querySelector('.info,.pick')) return closeInfo(); if (tool !== 'sel') return setTool('sel'); return run('clr'); }
-  const m = { s: 'sel', l: 'cut', d: 'pan', g: 'rot', z: 'zoom', f: 'fit', e: 'ext', n: 'ids', o: 'reset', p: 'ps', 1: 'v2', 2: 'v1', 3: 'v0', 4: 'v3d', pageup: 'up', pagedown: 'dn', '.': 'lnext', ',': 'lprev', '+': 'zin', '-': 'zout' }[k]; if (m) { e.preventDefault(); run(m); }
+  const m = { s: 'sel', l: 'cut', d: 'pan', g: 'rot', z: 'zoom', f: 'fit', e: 'ext', n: 'ids', o: 'reset', p: 'ps', 1: 'v2', 2: 'v1', 3: 'v0', 4: 'v3d', pageup: 'up', pagedown: 'dn', '.': 'lnext', ',': 'lprev', ']': 'rup', '[': 'rdn', '+': 'zin', '-': 'zout' }[k]; if (m) { e.preventDefault(); run(m); }
 });
 $('#units').innerHTML = UN.map((u, i) => `<option value="${i}">${u[0]}</option>`).join(''); $('#units').onchange = e => { U = UN[e.target.value]; if (M) { panes.forEach(p => p.head()); rebuild(); side(); closeInfo(); } };
 $('#case').onchange = e => setCase(e.target.value);
-const retheme = () => { if (M) { colors(); rebuild(); side(); } else readC(); };
+const retheme = () => { if (M) { colors(); RC = {}; rebuild(); side(); } else readC(); };
 new MutationObserver(retheme).observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] }); matchMedia('(prefers-color-scheme:dark)').addEventListener('change', retheme);
 const ro = new ResizeObserver(() => { if (M) { panes.slice(0, nP).forEach(p => { const w = p.w, h = p.h; p.size(); if (w && p.w && Math.abs(p.w - w) + Math.abs(p.h - h) > 2) p.cam.s *= Math.max(w / p.w, h / p.h) > 1.6 ? 1.6 : Math.max(w / p.w, h / p.h); }); draw(); } }); ro.observe($('#stage'));
 if (innerWidth < 860) nP = 1; readC(); syncTools(); menus(); side();
 const hot = window.claude && window.claude.hot; if (hot && hot.snapshot) hot.snapshot(() => M ? { t: fileText.length < 2e6 ? fileText : '', name: fileName, sel: KIND.map(k => { const a = []; sel[k].forEach((v, i) => v && a.push(i)); return a; }), u: UN.indexOf(U), cs, O } : {});
-const start = d => { d = d || {}; if (d.O) Object.assign(O, d.O); if (d.t) loadText(d.t, d.name); else welcome(); if (d.sel && M) { KIND.forEach((k, j) => d.sel[j].forEach(i => { if (i < sel[k].length) sel[k][i] = 1; })); if (UN[d.u]) { U = UN[d.u]; $('#units').value = d.u; } cs = d.cs || ''; $('#case').value = cs; panes.forEach(p => p.head()); afterSel(); } syncTools(); };
+const start = d => { d = d || {}; if (d.O) Object.assign(O, d.O, { def: false }); if (d.t) loadText(d.t, d.name); else welcome(); if (d.sel && M) { KIND.forEach((k, j) => d.sel[j].forEach(i => { if (i < sel[k].length) sel[k][i] = 1; })); if (UN[d.u]) { U = UN[d.u]; $('#units').value = d.u; } cs = d.cs || ''; $('#case').value = cs; panes.forEach(p => p.head()); afterSel(); } syncTools(); };
 if (hot && hot.ready) hot.ready(start); else start(hot && hot.data);
 if (!R) toast('Este navegador no ofrece WebGL: solo se verán rótulos y símbolos.');
-window.visor = { abrir: loadText, estado: () => ({ sel: { nudos: [...sel.n].flatMap((v, i) => v ? N[i].id : []), barras: [...sel.f].flatMap((v, i) => v ? F[i].id : []), placas: [...sel.s].flatMap((v, i) => v ? S[i].id : []) }, panes }), ejecutar: run };
+window.visor = { abrir: loadText, resultados: loadResults, diagrama: (id, c) => diag(M.ix.f.get(id), BQ[c].i), estado: () => ({ sel: { nudos: [...sel.n].flatMap((v, i) => v ? N[i].id : []), barras: [...sel.f].flatMap((v, i) => v ? F[i].id : []), placas: [...sel.s].flatMap((v, i) => v ? S[i].id : []) }, panes }), ejecutar: run };
 }

@@ -1,4 +1,4 @@
-:root{color-scheme:light dark;--bg:light-dark(#fff,#0a0d18);--pane:light-dark(#fff,#0d1120);--zone:light-dark(#eef2ff,#141a30);--line:light-dark(#c5cff2,#2b3560);--ink:light-dark(#0b1020,#eef1ff);--dim:light-dark(#4c5678,#a3aed6);--co:#1240e0;--act:light-dark(#1240e0,#8ea6ff);--sel:light-dark(#e6007a,#ff4fa8);--mesh:light-dark(#8b96b8,#56628f);--load:light-dark(#c22a00,#ff9d70);--sup:light-dark(#00785a,#3fd6a6)}
+:root{color-scheme:light dark;--bg:light-dark(#fff,#0a0d18);--pane:light-dark(#fff,#0d1120);--zone:light-dark(#eef2ff,#141a30);--line:light-dark(#c5cff2,#2b3560);--ink:light-dark(#0b1020,#eef1ff);--dim:light-dark(#4c5678,#a3aed6);--co:#1240e0;--act:light-dark(#1240e0,#8ea6ff);--sel:light-dark(#e6007a,#ff4fa8);--mesh:light-dark(#8b96b8,#56628f);--load:light-dark(#c22a00,#ff9d70);--sup:light-dark(#00785a,#3fd6a6);--rpos:light-dark(#1240e0,#7f9bff);--rneg:light-dark(#d02a1e,#ff7b6b);--rmid:light-dark(#e4e6ec,#3a4058)}
 :root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
 *{box-sizing:border-box;min-width:0}[hidden]{display:none!important}
 html,body{height:100%}
@@ -77,7 +77,7 @@ dialog{border:1px solid var(--act);background:var(--bg);color:var(--ink);padding
 dialog h2{margin:0;background:var(--co);color:#fff;padding:10px 16px;font:600 16px/1.3 "Space Grotesk",sans-serif}dialog .f{padding:12px 16px 16px}
 dialog input[type=text]{width:100%}
 #toast{position:fixed;left:50%;bottom:52px;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:8px 16px;border-radius:3px;opacity:0;pointer-events:none;transition:opacity .15s;max-width:90vw;z-index:50}#toast.on{opacity:1}
-body.drag #stage::after{content:"Suelte aquí el archivo .std";position:absolute;inset:12px;border:3px dashed var(--co);display:grid;place-items:center;font-size:20px;background:color-mix(in srgb,var(--bg) 85%,transparent);z-index:20}
+body.drag #stage::after{content:"Suelte aquí el archivo .std o .ANL";position:absolute;inset:12px;border:3px dashed var(--co);display:grid;place-items:center;font-size:20px;background:color-mix(in srgb,var(--bg) 85%,transparent);z-index:20}
 @media(max-width:860px){
  aside{position:absolute;z-index:15;inset:0 auto 0 0;width:min(320px,88vw);box-shadow:8px 0 24px #0b102033}aside:not(.open){display:none}
  #tools button{min-width:44px;height:44px}#s-xyz{display:none}
