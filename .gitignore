@@ -1,6 +1,8 @@
 # Modelos de proyectos: no se suben al repositorio
 *.std
 *.STD
+*.anl
+*.ANL
 *.b2k
 *.s2k
 *.sdb
