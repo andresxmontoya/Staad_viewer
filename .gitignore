@@ -1,0 +1,8 @@
+# Modelos de proyectos: no se suben al repositorio
+*.std
+*.STD
+*.b2k
+*.s2k
+*.sdb
+modelo-ejemplo.txt
+node_modules/

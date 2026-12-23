@@ -1,0 +1,36 @@
+<!DOCTYPE html>
+<html lang="es"><head><meta charset="utf-8">
+<title>Visor STAAD</title>
+<meta name="description" content="Visor de modelos estructurales STAAD.Pro (.std) en el navegador, con ventanas 3D, planta y alzados por plano, y selección de nudos, barras y placas al modo de SAP2000. Se abre un archivo, se recorre por planos, se seleccionan objetos por clic, ventana, grupo o sección y se copian listas y propiedades. Aspecto de programa CAD con franja azul cobalto.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Space+Grotesk:wght@600&display=swap">
+<link rel="stylesheet" href="visor.css">
+</head><body>
+<header>
+  <h1>Visor STAAD</h1>
+  <nav id="menus" aria-label="Menú principal"></nav>
+  <span id="fname"></span>
+</header>
+<div id="tools" role="toolbar" aria-label="Herramientas"></div>
+<main>
+  <aside id="side">
+    <div class="tabs" role="tablist"></div>
+    <div id="p-exp" class="panel"></div>
+    <div id="p-sel" class="panel" hidden></div>
+    <div id="p-vis" class="panel" hidden></div>
+  </aside>
+  <section id="stage"><canvas id="gl"></canvas><div id="panes"></div><p id="wait">Preparando el visor…</p></section>
+</main>
+<footer>
+  <span id="s-sel" role="status">Nada seleccionado</span>
+  <span id="s-xyz"></span>
+  <label>Caso <select id="case"></select></label>
+  <label>Unidades <select id="units"></select></label>
+</footer>
+<input type="file" id="file" accept=".std,.txt" hidden>
+<dialog id="dlg"></dialog>
+<div id="toast" role="status"></div>
+<script src="https://cdn.jsdelivr.net/npm/three@0.147.0/build/three.min.js"></script>
+<script src="staad-parser.js"></script>
+<script src="visor.js"></script>
+</body></html>
