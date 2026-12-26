@@ -102,7 +102,7 @@
     const top = Int32Array.from({ length: ne }, (_, i) => i), els = [...fr, ...sh], dofs = e => e.d || (e.d = e.n.flatMap(i => [0, 1, 2, 3, 4, 5].map(k => eq[i * 6 + k])));
     els.forEach(e => { const d = dofs(e); let lo = ne; d.forEach(q => { if (q >= 0 && q < lo) lo = q; }); d.forEach(q => { if (q >= 0 && lo < top[q]) top[q] = lo; }); });
     const at = new Uint32Array(ne + 1); for (let j = 0; j < ne; j++) at[j + 1] = at[j] + j - top[j] + 1; /* columna j: filas top[j]..j */
-    if (at[ne] > 1.2e8) throw new Error('El modelo es demasiado grande para calcularlo en el navegador.');
+    if (at[ne] > 1.2e8) throw new Error('The model is too large to analyze in the browser.');
     const A = new Float64Array(at[ne]); els.forEach(e => { const d = e.d, m = d.length; for (let i = 0; i < m; i++) for (let j = 0; j < m; j++) if (d[i] >= 0 && d[i] <= d[j]) A[at[d[j]] + d[i] - top[d[j]]] += e.K[i * m + j]; });
     for (let i = 0; i < 6 * nn; i++) if (eq[i] >= 0) A[at[eq[i] + 1] - 1] += M.spring[i];
     /* Factorización LDLᵀ por columnas. Un pivote nulo es un grado sin rigidez: se fija en cero. */
@@ -155,8 +155,8 @@
   function silueta(s) {
     const i = .0254, t = AISC[s.label]; if (t) return { A: t[0] * i ** 2, I3: t[1] * i ** 4, I2: t[2] * i ** 4, J: t[3] * i ** 4, A2: t[4] * t[5] * i ** 2, A3: 5 / 3 * t[6] * t[7] * i ** 2, table: true };
     const rectJ = (a, b) => { const l = Math.max(a, b), c = Math.min(a, b), r = c / l; return l * c ** 3 * (1 / 3 - .21 * r * (1 - r ** 4 / 12)); };
-    if (s.kind === 'Tubular circular' || s.kind === 'Circular') { const D = s.h, A = s.A || Math.PI * D * D / 4, d2 = Math.max(0, D * D - 4 * A / Math.PI), I = Math.PI / 64 * (D ** 4 - d2 * d2), As = d2 > .01 * D * D ? A / 2 : .9 * A; return { A, I2: I, I3: I, J: 2 * I, A2: As, A3: As }; }
-    if (s.kind === 'Tubular rectangular') { const { h, b, A } = s, r = Math.sqrt(Math.max(0, (h + b) ** 2 - 4 * A)), e = (h + b - r) / 4, H = h - 2 * e, B = b - 2 * e, a = h - e, c = b - e; return { A, I3: (b * h ** 3 - B * H ** 3) / 12, I2: (h * b ** 3 - H * B ** 3) / 12, J: 2 * e * (a * c) ** 2 / (a + c), A2: 2 * h * e, A3: 2 * b * e }; }
+    if (s.kind === 'Round tube' || s.kind === 'Circular') { const D = s.h, A = s.A || Math.PI * D * D / 4, d2 = Math.max(0, D * D - 4 * A / Math.PI), I = Math.PI / 64 * (D ** 4 - d2 * d2), As = d2 > .01 * D * D ? A / 2 : .9 * A; return { A, I2: I, I3: I, J: 2 * I, A2: As, A3: As }; }
+    if (s.kind === 'Rectangular tube') { const { h, b, A } = s, r = Math.sqrt(Math.max(0, (h + b) ** 2 - 4 * A)), e = (h + b - r) / 4, H = h - 2 * e, B = b - 2 * e, a = h - e, c = b - e; return { A, I3: (b * h ** 3 - B * H ** 3) / 12, I2: (h * b ** 3 - H * B ** 3) / 12, J: 2 * e * (a * c) ** 2 / (a + c), A2: 2 * h * e, A3: 2 * b * e }; }
     /* Integra el contorno; el área declarada manda sobre la de la silueta */
     let a = 0, y = 0, z = 0, yy = 0, zz = 0; s.poly.forEach(([y0, z0], k) => { const [y1, z1] = s.poly[(k + 1) % s.poly.length], c = y0 * z1 - y1 * z0; a += c / 2; y += c * (y0 + y1) / 6; z += c * (z0 + z1) / 6; yy += c * (y0 * y0 + y0 * y1 + y1 * y1) / 12; zz += c * (z0 * z0 + z0 * z1 + z1 * z1) / 12; });
     const g = Math.sign(a); a *= g; const I3 = yy * g - (y * g) ** 2 / a, I2 = zz * g - (z * g) ** 2 / a, A = s.A || a;

@@ -40,7 +40,7 @@
     const losa = `${n0} TO ${n0 + placas.length - 1}`;
     return `STAAD SPACE
 START JOB INFORMATION
-JOB NAME Nave de ejemplo
+JOB NAME Sample industrial building
 END JOB INFORMATION
 UNIT METER KN
 JOINT COORDINATES
@@ -51,11 +51,11 @@ ELEMENT INCIDENCES SHELL
 ${placas.map((p, i) => `${n0 + i} ${p.join(' ')};`).join('\n')}
 START GROUP DEFINITION
 MEMBER
-${lista(g.COL, '', '_COLUMNAS ')}
-${lista(g.CUB, '', '_CUBIERTA ')}
-${lista(g.CORREA, '', '_CORREAS ')}
-${lista(g.ARR, '', '_ARRIOSTRAMIENTO ')}
-${lista(g.ENT, '', '_ENTREPISO ')}
+${lista(g.COL, '', '_COLUMNS ')}
+${lista(g.CUB, '', '_ROOF ')}
+${lista(g.CORREA, '', '_PURLINS ')}
+${lista(g.ARR, '', '_BRACING ')}
+${lista(g.ENT, '', '_MEZZANINE ')}
 END GROUP DEFINITION
 ELEMENT PROPERTY
 ${losa} THICKNESS 0.15
@@ -86,17 +86,17 @@ ${lista(g.CORREA, 'START MY MZ')}
 ${lista(g.CORREA, 'END MY MZ')}
 MEMBER TRUSS
 ${lista(g.ARR, '')}
-LOAD 1 LOADTYPE Dead TITLE CARGA MUERTA
+LOAD 1 LOADTYPE Dead TITLE DEAD LOAD
 SELFWEIGHT Y -1
 ELEMENT LOAD
 ${losa} PR GY -2.5
-LOAD 2 LOADTYPE Live TITLE CARGA VIVA ENTREPISO
+LOAD 2 LOADTYPE Live TITLE MEZZANINE LIVE LOAD
 ELEMENT LOAD
 ${losa} PR GY -5
-LOAD 3 LOADTYPE Roof Live TITLE VIVA DE CUBIERTA
+LOAD 3 LOADTYPE Roof Live TITLE ROOF LIVE LOAD
 MEMBER LOAD
 ${lista(g.CUB, 'UNI GY -3')}
-LOAD 4 LOADTYPE Wind TITLE VIENTO X
+LOAD 4 LOADTYPE Wind TITLE WIND X
 MEMBER LOAD
 ${lista(colX0, 'UNI GX 4.2')}
 JOINT LOAD

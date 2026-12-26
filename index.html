@@ -1,7 +1,7 @@
 <!DOCTYPE html>
-<html lang="es"><head><meta charset="utf-8">
-<title>Visor STAAD</title>
-<meta name="description" content="Visor de modelos estructurales STAAD.Pro (.std) en el navegador, con ventanas 3D, planta y alzados por plano, y selección de nudos, barras y placas al modo de SAP2000.">
+<html lang="en"><head><meta charset="utf-8">
+<title>STAAD Viewer</title>
+<meta name="description" content="Browser viewer for STAAD.Pro structural models (.std), with 3D, plan and elevation views, object selection, member force diagrams and reactions in the style of SAP2000.">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <script>try { const t = localStorage.getItem('visor.tema'); if (t === 'light' || t === 'dark') document.documentElement.dataset.theme = t; } catch (_) { }</script>
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -9,39 +9,39 @@
 <link rel="stylesheet" href="visor.css">
 </head><body class="empty">
 <header id="top">
-  <h1>Visor STAAD</h1>
-  <nav id="menus" aria-label="Menú principal"></nav>
+  <h1>STAAD Viewer</h1>
+  <nav id="menus" aria-label="Main menu"></nav>
   <span id="fname"></span>
-  <button id="find" type="button" aria-label="Buscar objetos y comandos" aria-keyshortcuts="Control+K"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6"/><path d="M15 15l5 5"/></svg><span>Buscar objetos y comandos</span><kbd>Ctrl K</kbd></button>
+  <button id="find" type="button" aria-label="Search objects and commands" aria-keyshortcuts="Control+K"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6"/><path d="M15 15l5 5"/></svg><span>Search objects and commands</span><kbd>Ctrl K</kbd></button>
   <button id="theme" type="button"></button>
 </header>
-<div id="tools" role="toolbar" aria-label="Herramientas"></div>
-<div id="resbar" role="toolbar" aria-label="Resultados" hidden></div>
+<div id="tools" role="toolbar" aria-label="Tools"></div>
+<div id="resbar" role="toolbar" aria-label="Results" hidden></div>
 <main>
-  <aside id="side" aria-label="Panel lateral">
+  <aside id="side" aria-label="Side panel">
     <div class="tabs" role="tablist"></div>
-    <div id="p-exp" class="panel" role="tabpanel" aria-label="Explorador"></div>
-    <div id="p-sel" class="panel" role="tabpanel" aria-label="Selección" hidden></div>
-    <div id="p-vis" class="panel" role="tabpanel" aria-label="Vista" hidden></div>
-    <div id="grip" role="separator" aria-orientation="vertical" aria-label="Ancho del panel" tabindex="0"></div>
+    <div id="p-exp" class="panel" role="tabpanel" aria-label="Explorer"></div>
+    <div id="p-sel" class="panel" role="tabpanel" aria-label="Selection" hidden></div>
+    <div id="p-vis" class="panel" role="tabpanel" aria-label="View" hidden></div>
+    <div id="grip" role="separator" aria-orientation="vertical" aria-label="Panel width" tabindex="0"></div>
   </aside>
   <div id="scrim"></div>
-  <section id="stage" aria-label="Ventanas del modelo"><canvas id="gl"></canvas><div id="panes"></div><div id="wait"><p>Preparando el visor…</p></div></section>
+  <section id="stage" aria-label="Model views"><canvas id="gl"></canvas><div id="panes"></div><div id="wait"><p>Preparing the viewer…</p></div></section>
 </main>
 <footer>
-  <span id="s-sel" role="status">Nada seleccionado</span>
+  <span id="s-sel" role="status">Nothing selected</span>
   <button id="hid" type="button" hidden></button>
   <span id="s-xyz"></span>
-  <span class="case"><label for="case">Caso</label><button type="button" data-k="lprev" aria-label="Caso anterior" data-tip="Caso anterior" data-key=","><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M10 3L5 8l5 5"/></svg></button><select id="case"><option value="">Sin cargas</option></select><button type="button" data-k="lnext" aria-label="Caso siguiente" data-tip="Caso siguiente" data-key="."><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M6 3l5 5-5 5"/></svg></button></span>
-  <label>Unidades <select id="units"></select></label>
+  <span class="case"><label for="case">Case</label><button type="button" data-k="lprev" aria-label="Previous case" data-tip="Previous case" data-key=","><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M10 3L5 8l5 5"/></svg></button><select id="case"><option value="">No loads</option></select><button type="button" data-k="lnext" aria-label="Next case" data-tip="Next case" data-key="."><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M6 3l5 5-5 5"/></svg></button></span>
+  <label>Units <select id="units"></select></label>
 </footer>
 <input type="file" id="file" accept=".std,.txt" hidden>
 <dialog id="dlg"></dialog>
-<dialog id="pal" aria-label="Buscar objetos y comandos"></dialog>
+<dialog id="pal" aria-label="Search objects and commands"></dialog>
 <div id="toast" role="status"></div>
 <div id="tip" role="tooltip" hidden></div>
 <script src="https://cdn.jsdelivr.net/npm/three@0.147.0/build/three.min.js"></script>
-<script>if (!window.THREE) document.querySelector('#wait').innerHTML = '<p>No se pudo cargar three.js desde la red. Revise la conexión y vuelva a cargar la página.</p>';</script>
+<script>if (!window.THREE) document.querySelector('#wait').innerHTML = '<p>Could not load three.js from the network. Check the connection and reload the page.</p>';</script>
 <script src="staad-parser.js"></script>
 <script src="ejemplo.js"></script>
 <script src="analisis.js"></script>

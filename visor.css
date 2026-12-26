@@ -248,7 +248,7 @@ aside{width:var(--side);flex:none;display:flex;flex-direction:column;border-righ
 .load{display:grid;justify-items:center;gap:14px;color:var(--dim)}
 .load i{width:180px;height:3px;border-radius:2px;background:linear-gradient(90deg,transparent,var(--act),transparent) 0/50% 100% no-repeat var(--line);animation:corre 1s linear infinite}
 @keyframes corre{from{background-position:-100% 0}to{background-position:200% 0}}
-body.drag #stage::after{content:"Suelte aquí el archivo .std";position:absolute;inset:14px;border:2px dashed var(--act);border-radius:10px;display:grid;place-items:center;font:600 22px var(--head);color:var(--act);background:color-mix(in srgb,var(--bg) 88%,transparent);z-index:20}
+body.drag #stage::after{content:"Drop the .std file here";position:absolute;inset:14px;border:2px dashed var(--act);border-radius:10px;display:grid;place-items:center;font:600 22px var(--head);color:var(--act);background:color-mix(in srgb,var(--bg) 88%,transparent);z-index:20}
 
 /* ---------- Barra de estado ---------- */
 footer{display:flex;align-items:center;gap:4px 16px;padding:4px 14px;border-top:1px solid var(--line);background:var(--zone);flex:none;min-height:38px}
