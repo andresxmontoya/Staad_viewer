@@ -21,6 +21,7 @@ An internet connection is needed, because three.js 0.147 and the fonts load from
 - **Loads** menu to choose each case or combination and see it drawn on the model.
 - **Results** menu (`F8`): axial force, shears, torsion, moments, deformed shape and reactions, with the presentation and signs of SAP2000. Right-clicking a diagram opens the diagrams for that member, with values by position. Reactions appear as arrows, at each joint, or in a table that can be copied to Excel.
 - **Envelopes** (`F9`): maximum and minimum of all combinations, a range of them, or the load cases, with the combination that produces each value. Combinations that cannot be solved, such as those with response spectra, are left out and counted on screen.
+- **Governing cases**: any number of combinations reduces to the maximum and minimum of P, V2, V3, T, M2 and M3, each with the concurrent forces of the same combination at the same section, plus the largest resultant moment for columns with axial force. By section, group, member or support, and also as cases to draw on the model.
 - Tables of forces by member and of reactions, ready to copy to Excel.
 - **Export** (`Ctrl P`): high-resolution image, copy to the clipboard, or a report with views, tables and member diagrams to print or save as PDF.
 - Home button to return to the initial view, without selection or loads.

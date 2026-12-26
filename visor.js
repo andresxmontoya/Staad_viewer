@@ -51,7 +51,7 @@ function loadText(text, name, keep) {
   lim = [[null, null], [null, null], [null, null]]; M.pl = planes();
   const u = UN.findIndex(u => Math.abs(u[1] / M.unit[0] - 1) < .001 && Math.abs(u[2] / M.unit[1] - 1) < .001); if (!keep) { U = UN[u < 0 ? 1 : u]; $('#units').value = UN.indexOf(U); }
   const mx = N.length ? N[0].p.map((_, k) => [N.reduce((m, n) => Math.min(m, n.p[k]), 1e99), N.reduce((m, n) => Math.max(m, n.p[k]), -1e99)]) : 0; M.box = mx; const szs = [...F.map(f => f.L), ...S.map(s => Math.sqrt(s.A))].sort((a, b) => a - b); M.sz = szs[szs.length >> 2] || 1; M.R = V.len(mx.map(a => a[1] - a[0])) / 2 || 1;
-  cs = ''; $('#case').innerHTML = '<option value="">No loads</option>' + (M.loads.length ? '<option value="E">Envelope</option>' : '') + '<optgroup label="Load cases">' + M.loads.map(l => `<option value="${esc(l.id)}">${esc(l.id + ' ' + l.title)}</option>`).join('') + '</optgroup>' + (M.combos.length ? '<optgroup label="Combinations">' + M.combos.map(l => `<option value="C${esc(l.id)}">${esc(l.id + ' ' + l.title)}</option>`).join('') + '</optgroup>' : '');
+  cs = ''; $('#case').innerHTML = '<option value="">No loads</option>' + (M.loads.length ? '<optgroup label="Envelope"><option value="E">Envelope</option>' + GOV.map(([k, t]) => `<option value="E${k}">${t}, concurrent values</option>`).join('') + '</optgroup>' : '') + '<optgroup label="Load cases">' + M.loads.map(l => `<option value="${esc(l.id)}">${esc(l.id + ' ' + l.title)}</option>`).join('') + '</optgroup>' + (M.combos.length ? '<optgroup label="Combinations">' + M.combos.map(l => `<option value="C${esc(l.id)}">${esc(l.id + ' ' + l.title)}</option>`).join('') + '</optgroup>' : '');
   $('#fname').textContent = name; $('#wait').hidden = true; colors(); closeInfo(); layout(true); side(); status(); selBar();
 }
 
@@ -293,12 +293,12 @@ function arrow(x, a, d, col, s) { const l = Math.hypot(...d); if (l < 2) return;
 const LK = { self: 'Self weight', joint: 'On joints', member: 'On members', plate: 'On plates', temp: 'Temperature' };
 const loadKinds = l => [...new Set(l.items.map(i => LK[i.k] || (/^SPECTRUM/i.test(i.raw) ? 'Spectrum' : 'Other')))].join(', ') || 'Empty';
 function setCase(v) {
-  if (v === 'E' && !RV.on) { cs = v; return showRes('M3'); }
+  if (v[0] === 'E' && !CMP[RV.on] && (v !== 'E' || RV.on !== 'reac')) { cs = v; return showRes('M3'); }
   cs = v; if (RV.on) { if (!v) return showRes(''); $('#case').value = v; if (tab === 'vis') pVis(); return showRes(RV.on); } O.loads = true; $('#case').value = v; if (tab === 'vis') pVis(); draw();
   $('#toast').classList.remove('on');
   if (v && !caseItems().some(({ i }) => /^(joint|member|plate|temp)$/.test(i.k))) toast('This case has no loads on joints, members or plates. Its contents are listed above the views.');
 }
-function stepCase(d) { const s = $('#case'), n = s.options.length; let i = (s.selectedIndex + d + n) % n; while (s.options[i].value === 'E' || (RV.on && !s.options[i].value)) i = (i + d + n) % n; setCase(s.options[i].value); }
+function stepCase(d) { const s = $('#case'), n = s.options.length; let i = (s.selectedIndex + d + n) % n; while (s.options[i].value[0] === 'E' || (RV.on && !s.options[i].value)) i = (i + d + n) % n; setCase(s.options[i].value); }
 function loadMenu() {
   if (!M) return [['open', 'Open a .std file first…']]; if (!M.loads.length && !M.combos.length) return [['', 'The model has no load cases']];
   const on = O.loads ? cs : '', c = on && curCase();
@@ -315,7 +315,7 @@ function dlgCombos() {
   d.querySelector('form').onsubmit = e => { e.preventDefault(); const b = $('#cl [data-c]'); if (b) pick(b.dataset.c); };
   list(); d.showModal(); $('#cq').focus();
 }
-const curCase = () => caseBy(cs), caseBy = v => v === 'E' ? { env: true, combo: true, id: '', title: '', items: [] } : v[0] === 'C' ? M.combos.find(c => 'C' + c.id === v) : M.loads.find(l => l.id === v);
+const curCase = () => caseBy(cs), caseBy = v => v[0] === 'E' ? { env: true, combo: true, id: '', title: '', items: [] } : v[0] === 'C' ? M.combos.find(c => 'C' + c.id === v) : M.loads.find(l => l.id === v);
 function caseItems(v = cs) { const c = caseBy(v); if (!c) return []; const out = [], add = (c, k, d) => { if (d > 6) return; if (!c.combo) c.items.forEach(i => out.push({ i, k })); else c.items.forEach(([id, f]) => { const l = M.loads.find(l => l.id === id) || M.combos.find(l => l.id === id); if (l) add(l, k * f, d + 1); }); }; add(c, 1, 0); return out; }
 
 /* Franja sobre las ventanas: qué se está viendo. Va fuera del dibujo para no taparlo. */
@@ -324,7 +324,7 @@ function showStrip() {
   const n = $('#info'), h = strip ? strip.map(t => `<span>${t}</span>`).join('') + (stripCut ? '<span class="tip">Zoom in to see more values</span>' : '') : ''; if (n.h === h) return; n.h = h; n.innerHTML = h; n.hidden = !h;
 }
 $('#info').onclick = e => { const b = e.target.closest('[data-f]'); if (b) goTo('f', +b.dataset.f); };
-const caseName = (c = curCase()) => c.env ? envName() : (c.combo ? 'Combination ' : 'Case ') + c.id + ' ' + c.title;
+const caseName = (c = curCase()) => c.env ? (cs.length > 1 ? GOV.find(g => 'E' + g[0] === cs)[1] + ' with concurrent values. ' : '') + envName() : (c.combo ? 'Combination ' : 'Case ') + c.id + ' ' + c.title;
 const resName = k => RNAME[k] || `${CMP[k][0]}${CMP[k][0].endsWith(k) ? '' : ', ' + k}`;
 const mLink = i => `<button type="button" data-f="${i}" data-tip="Select and zoom">member ${F[i].id}</button>`;
 
@@ -613,7 +613,7 @@ function anGet() {
 }
 /* Resultado del caso activo: { err } o { r, ld, st, mx }. Se calcula una vez por caso. */
 function anRes() {
-  if (!cs || !M) return null; if (cs === 'E') return envRes(); if (anGet().err) return { err: an.err };
+  if (!cs || !M) return null; if (cs[0] === 'E') return cs === 'E' ? envRes() : govRes(envRes(), cs.slice(1)); if (anGet().err) return { err: an.err };
   let q = an.by.get(cs); if (q) return q;
   try {
     const notes = new Set(an.notes), ld = anLoads(notes), r = an.an.solve(ld); if (!(r.error < 1e-5)) throw new Error(`The structure is unstable near joint ${N[r.lost] ? N[r.lost].id : '?'}: check supports and releases.`);
@@ -653,7 +653,7 @@ function drawRes(p, x, at, vis, text) {
   const k = sFac() / ref * sd, pos = new Path2D(), neg = new Path2D(), li = new Path2D(), lb = [];
   p.fv.forEach(i => {
     const f = F[i], a = N[f.a].p, d = V.mul(V.sub(N[f.b].p, a), 1 / f.L), n = an.an.frames[i].f.ax[ej];
-    (ev ? [ev.hi, ev.lo].map(v => span(i, v)) : [q.st[i].map(s => ({ s: s.s, v: s[c] }))]).forEach((st, w) => {
+    (ev ? (ev.one ? [ev.hi] : [ev.hi, ev.lo]).map(v => span(i, v)) : [q.st[i].map(s => ({ s: s.s, v: s[c] }))]).forEach((st, w) => {
       let top = 0; st.forEach(s => { top = Math.max(top, Math.abs(s.v)); }); if (top < ref * 1e-4) return;
       const B = [], T = []; st.forEach(s => { const b = V.add(a, d, s.s); B.push(p.P(b)); T.push(p.P(V.add(b, n, s.v * k))); }); if (B.some(v => isNaN(v[0])) || !B.some(vis) && !T.some(vis)) return;
       li.moveTo(B[0][0], B[0][1]); T.forEach(t => li.lineTo(t[0], t[1])); li.lineTo(B[B.length - 1][0], B[B.length - 1][1]);
@@ -663,7 +663,7 @@ function drawRes(p, x, at, vis, text) {
       if (RV.fill) { for (let j = 0; j < st.length; j++) { const v = st[j].v, g = Math.sign(v); if (run && g && run.s && g !== run.s) { const u = st[j - 1].v, t = u / (u - v), m = [0, 1].map(z => B[j - 1][z] + (B[j][z] - B[j - 1][z]) * t); push(0, m, m); close(); push(g, m, m); } if (run && !run.s) run.s = g; push(g, B[j], T[j]); if (!g && run.s) { close(); push(0, B[j], T[j]); } } close(); }
       else for (let j = 1; j < st.length; j++) { li.moveTo(B[j][0], B[j][1]); li.lineTo(T[j][0], T[j][1]); }
       const eB = B[B.length - 1], len = Math.hypot(eB[0] - B[0][0], eB[1] - B[0][1]); let ex = eB[1] - B[0][1], ey = B[0][0] - eB[0]; if (ey > 0) { ex = -ex; ey = -ey; } const el = len || 1; /* normal a la barra en pantalla, para diagramas vistos de canto */
-      const gt = (a, b) => ev ? (w ? a < b - 1e-9 * ref : a > b + 1e-9 * ref) : Math.abs(a) > Math.abs(b) * (1 + 1e-9), main = RV.vals === 'main', min = main ? .04 : .02; /* de cerca, también los extremos de la barra */
+      const gt = (a, b) => ev && !ev.one ? (w ? a < b - 1e-9 * ref : a > b + 1e-9 * ref) : Math.abs(a) > Math.abs(b) * (1 + 1e-9), main = RV.vals === 'main', min = main ? .04 : .02; /* de cerca, también los extremos de la barra */
       let m = 0; st.forEach((s, j) => { if (gt(s.v, st[m].v)) m = j; }); (main && len < 170 ? [m] : [...new Set([m, 0, st.length - 1])]).forEach((j, r) => { const v = st[j].v; if (Math.abs(v) > ref * min && (!r || Math.abs(v - st[m].v) > ref * min)) lb.push([Math.abs(v) - (r ? ref : 0), v, T[j], B[j], ex / el, ey / el]); });
     });
   });
@@ -700,7 +700,7 @@ function resAt(o, q, at) {
   if (r.env && o.k === 'n') { const n = supNodes().indexOf(o.i); if (n < 0) return ''; const e = r.react(); return RL.map((t, j) => Math.max(e.hi[n * 6 + j], -e.lo[n * 6 + j]) > 1e-6 ? `${t} ${fz(e.lo[n * 6 + j], +(j > 2))} to ${fz(e.hi[n * 6 + j], +(j > 2))}` : '').filter(Boolean).join('  '); }
   if (o.k === 'n') { if (RV.on === 'def') { const u = r.r.u, d = ax.from([u[o.i * 6], u[o.i * 6 + 1], u[o.i * 6 + 2]]); return d.map((v, k) => `U${'XYZ'[k]} ${dz(v)}`).join('  '); } if (M.supports.has(N[o.i].id)) return reacOf(r, o.i).map((v, j) => Math.abs(v) > 1e-6 ? `${RL[j]} ${fz(v, j < 3 ? 0 : 1)}` : '').filter(Boolean).join('  '); return ''; }
   if (o.k !== 'f' || !CMP[RV.on]) return ''; const f = F[o.i], a = at(f.a), b = at(f.b), dx = b[0] - a[0], dy = b[1] - a[1], t = Math.max(0, Math.min(1, ((q[0] - a[0]) * dx + (q[1] - a[1]) * dy) / (dx * dx + dy * dy || 1))), le = CMP[RV.on][2];
-  if (r.env) { const e = envAt(r, RV.on, o.i, t * f.L); return `${RV.on} max. ${fz(e.hi, le)} (${e.kh.name}), min. ${fz(e.lo, le)} (${e.kl.name}) ${uz(le)} at ${L_(t * f.L, 2)}`; }
+  if (r.env) { const e = envAt(r, RV.on, o.i, t * f.L); if (r.one) return `${RV.on} = ${fz(e.hi, le)} ${uz(le)} (${e.kh.name}) at ${L_(t * f.L, 2)}`; return `${RV.on} max. ${fz(e.hi, le)} (${e.kh.name}), min. ${fz(e.lo, le)} (${e.kl.name}) ${uz(le)} at ${L_(t * f.L, 2)}`; }
   const v = fuerzas(r.r.end[o.i], r.ld.frame.get(o.i), t * f.L)[RV.on];
   return `${RV.on} = ${fz(v, CMP[RV.on][2])} ${uz(CMP[RV.on][2])} at ${L_(t * f.L, 2)}`;
 }
@@ -708,15 +708,16 @@ function resAt(o, q, at) {
 /* Activa un resultado. La primera vez puede tardar en modelos grandes. */
 function showRes(k) {
   if (!M) return; if (k && !cs) { const c = [...M.combos.map(c => 'C' + c.id), ...M.loads.map(l => l.id)][0]; if (!c) return toast('The model has no load cases.'); cs = c; $('#case').value = c; }
-  if (k === 'def' && cs === 'E') { toast('An envelope has no single deformed shape. Choose a case or combination.'); if (RV.on === 'def' || !RV.on) k = 'M3'; else return; }
-  if (!k && cs === 'E') { cs = ''; $('#case').value = ''; }
-  const go = () => { const was = RV.on; RV.on = k; if (k && cs === 'E') { resBar(); syncTools(); if (!was) rebuild(); return envStart(() => { resBar(); draw(); }); } if (k) { const q = anRes(); if (q && q.err) toast('No results. ' + q.err); } resBar(); syncTools(); if (!was !== !k) rebuild(); else draw(); };
-  if (k && cs !== 'E' && !an && N.length > 1200) { toast('Analyzing the model…'); setTimeout(() => { go(); const q = anRes(); if (q && !q.err) $('#toast').classList.remove('on'); }, 60); } else go();
+  if (k === 'reac' && cs[0] === 'E' && cs !== 'E') { cs = 'E'; $('#case').value = cs; }
+  if (k === 'def' && cs[0] === 'E') { toast('An envelope has no single deformed shape. Choose a case or combination.'); if (RV.on === 'def' || !RV.on) k = 'M3'; else return; }
+  if (!k && cs[0] === 'E') { cs = ''; $('#case').value = ''; }
+  const go = () => { const was = RV.on; RV.on = k; if (k && cs[0] === 'E') { resBar(); syncTools(); if (!was) rebuild(); return envStart(() => { resBar(); draw(); }); } if (k) { const q = anRes(); if (q && q.err) toast('No results. ' + q.err); } resBar(); syncTools(); if (!was !== !k) rebuild(); else draw(); };
+  if (k && cs[0] !== 'E' && !an && N.length > 1200) { toast('Analyzing the model…'); setTimeout(() => { go(); const q = anRes(); if (q && !q.err) $('#toast').classList.remove('on'); }, 60); } else go();
 }
 function resBar() {
   const b = $('#resbar'); b.hidden = !RV.on; if (!RV.on) return; const q = anRes(), n = q && q.notes ? q.notes : [];
-  b.innerHTML = [['def', 'Deformed shape'], ['reac', 'Reactions'], ...Object.keys(CMP).map(c => [c, CMP[c][1]])].map(([k, t]) => `<button type="button" data-r="${k}" aria-pressed="${RV.on === k}" data-tip="${CMP[k] ? CMP[k][0] : t}">${t}</button>`).join('') + `<i></i><button type="button" data-r="opt">Options…</button>${RV.on === 'def' ? '' : '<button type="button" data-r="tab">Table…</button>'}<button type="button" data-r="env" ${cs === 'E' ? 'class="now"' : ''}>Envelope…</button><button type="button" data-r="exp">Export…</button><button type="button" class="sco" data-r="alc">Analysis scope${n.length ? ` (${n.length === 1 ? '1 note' : n.length + ' notes'})` : ''}</button><button type="button" data-r="" aria-label="Remove results" data-tip="Remove results" data-key="F4">${ICO.x}</button>`;
-  b.onclick = e => { const t = e.target.closest('button'); if (!t) return; const r = t.dataset.r; r === 'alc' ? dlgScope(n) : r === 'opt' ? dlgRes() : r === 'tab' ? (RV.on === 'reac' ? dlgReac() : dlgForces()) : r === 'env' ? dlgEnv() : r === 'exp' ? dlgExport() : showRes(r); };
+  b.innerHTML = [['def', 'Deformed shape'], ['reac', 'Reactions'], ...Object.keys(CMP).map(c => [c, CMP[c][1]])].map(([k, t]) => `<button type="button" data-r="${k}" aria-pressed="${RV.on === k}" data-tip="${CMP[k] ? CMP[k][0] : t}">${t}</button>`).join('') + `<i></i><button type="button" data-r="opt">Options…</button>${RV.on === 'def' ? '' : '<button type="button" data-r="tab">Table…</button>'}<button type="button" data-r="env" ${cs[0] === 'E' ? 'class="now"' : ''}>Envelope…</button><button type="button" data-r="gov">Governing cases…</button><button type="button" data-r="exp">Export…</button><button type="button" class="sco" data-r="alc">Analysis scope${n.length ? ` (${n.length === 1 ? '1 note' : n.length + ' notes'})` : ''}</button><button type="button" data-r="" aria-label="Remove results" data-tip="Remove results" data-key="F4">${ICO.x}</button>`;
+  b.onclick = e => { const t = e.target.closest('button'); if (!t) return; const r = t.dataset.r; r === 'alc' ? dlgScope(n) : r === 'opt' ? dlgRes() : r === 'tab' ? (RV.on === 'reac' ? dlgReac() : dlgForces()) : r === 'env' ? dlgEnv() : r === 'gov' ? dlgGov() : r === 'exp' ? dlgExport() : showRes(r); };
 }
 function dlgScope(n) {
   const d = $('#dlg'), ul = l => `<ul>${l.map(t => `<li>${t}</li>`).join('')}</ul>`; d.onclose = null; d.classList.remove('wide');
@@ -734,7 +735,7 @@ function dlgRes() {
   <label class="full">Values <select id="q-v"><option value="main">Main values, without crowding</option><option value="all">All that fit</option><option value="">None</option></select></label>
   <label class="full">Scale factor <input type="text" id="q-s" inputmode="decimal" value="${nf(RV.k)}"></label>
   <div class="btns full"><button class="btn pri" value="ok">OK</button><button class="btn" type="button" id="q-a">Apply</button><button class="btn" value="no">Cancel</button></div></form>`;
-  $('#q-c').value = cs || [...$('#q-c').options].find(o => o.value !== 'E')?.value || ''; $('#q-v').value = RV.vals; const val = n => d.querySelector(`[name=${n}]:checked`).value;
+  $('#q-c').value = cs || [...$('#q-c').options].find(o => o.value[0] !== 'E')?.value || ''; $('#q-v').value = RV.vals; const val = n => d.querySelector(`[name=${n}]:checked`).value;
   const go = () => { RV.fill = !!val('q-f'); RV.vals = $('#q-v').value; RV.react = val('q-r'); const k = parseFloat($('#q-s').value.replace(',', '.')); RV.k = k > 0 ? Math.min(20, k) : 1; cs = $('#q-c').value; $('#case').value = cs; showRes(val('q-k')); };
   $('#q-a').onclick = go; d.querySelector('form').onsubmit = e => { if (!e.submitter || e.submitter.value === 'ok') go(); }; d.showModal();
 }
@@ -746,6 +747,7 @@ function dlgReac() {
 }
 /* ---------- Envolventes ----------
    El análisis es lineal: se resuelve una vez cada caso de carga y las combinaciones salen de sumar esos resultados. */
+const GOV = [...Object.keys(CMP).flatMap(c => [[c + '+', c + ' max.'], [c + '-', c + ' min.']]), ['MR', 'M resultant max.']];
 const ENV = { txt: '' }; /* '' = todas las combinaciones, 'L' = casos de carga, o números y rangos */
 function envPick(txt = ENV.txt) {
   if (txt === 'L' || (!txt && !M.combos.length)) return M.loads.map(l => ({ c: l, name: 'case ' + l.id })); if (!txt) return M.combos.map(c => ({ c, name: 'comb. ' + c.id }));
@@ -782,7 +784,7 @@ function envRes() {
   const wait = { err: 'The envelope is not ready yet.', wait: an.at || 'Analyzing the model…' }; if (!an.prim || an.job) return wait;
   const all = envPick(), list = [], skip = [], why = new Map(), notes = new Set(an.notes); if (!all.length) return { err: 'The envelope has no combinations.', ready: true };
   for (const o of all) {
-    const { f, why: w } = flat(o.c), t = []; let bad = w; for (const [id, k] of f) { const p = an.prim.get(id); if (!p) return wait; if (p.err) bad = bad || p.err.replace(/^The case includes/, 'It includes'); else { if (k) t.push([p, k]); p.notes.forEach(n => notes.add(n)); } }
+    const { f, why: w } = flat(o.c), t = []; let bad = w; for (const [id, k] of f) { const p = an.prim.get(id); if (!p) return wait; if (p.err) bad = bad || p.err.replace(/^The case includes/, 'They include'); else { if (k) t.push([p, k]); p.notes.forEach(n => notes.add(n)); } }
     if (bad) { skip.push(o); why.set(bad, (why.get(bad) || 0) + 1); } else list.push({ name: o.name, c: o.c, t });
   }
   const out = [...why].map(([w, n]) => `${fi(n)} of ${fi(all.length)} combinations are not in the envelope. ${w[0].toUpperCase() + w.slice(1)}${/\.$/.test(w) ? '' : '.'}`); if (!list.length) return { err: out.join(' '), ready: true };
@@ -794,13 +796,61 @@ function envRes() {
   const by = {}; let rc = null; return an.env = {
     env: true, ready: true, key: ENV.txt, list, skip, all: all.length, notes: [...out, ...notes],
     comp(c) { if (by[c]) return by[c]; const g = an.g, e = by[c] = scan(g.s.length, p => p.v[c]), mx = e.mx = { hi: 0, lo: 0 }; F.forEach((_, i) => { for (let j = g.off[i]; j < g.off[i + 1]; j++) { if (e.hi[j] > mx.hi) Object.assign(mx, { hi: e.hi[j], ih: i, kh: e.kh[j] }); if (e.lo[j] < mx.lo) Object.assign(mx, { lo: e.lo[j], il: i, kl: e.kl[j] }); } }); return e; },
-    react() { return rc || (rc = scan(supNodes().length * 6, p => p.react)); }
+    react() { return rc || (rc = scan(supNodes().length * 6, p => p.react)); },
+    /* Valor de una componente en una posición para una combinación dada: así se leen los concomitantes */
+    at(c, j, k) { let t = 0; for (const [p, f] of list[k].t) t += f * p.v[c][j]; return t; },
+    reactAt(j, k) { let t = 0; for (const [p, f] of list[k].t) t += f * p.react[j]; return t; },
+    /* Momento resultante √(M2² + M3²): su máximo no sale de los máximos por separado */
+    mres() { if (by.MR) return by.MR; const n = an.g.s.length, hi = new Float64Array(n).fill(-1), kh = new Int32Array(n), a = new Float64Array(n), b = new Float64Array(n); list.forEach((o, k) => { a.fill(0); b.fill(0); for (const [p, f] of o.t) { const u = p.v.M2, v = p.v.M3; for (let i = 0; i < n; i++) { a[i] += f * u[i]; b[i] += f * v[i]; } } for (let i = 0; i < n; i++) { const v = Math.sqrt(a[i] * a[i] + b[i] * b[i]); if (v > hi[i]) { hi[i] = v; kh[i] = k; } } }); return by.MR = { hi, kh }; }
   };
 }
 const span = (i, v) => { const g = an.g, o = []; for (let j = g.off[i]; j < g.off[i + 1]; j++) o.push({ s: g.s[j], v: v[j] }); return o; };
 /* Envolvente en la abscisa s de una barra; entre posiciones calculadas interpola */
 function envAt(q, c, i, s) {
   const g = an.g, e = q.comp(c); let j = g.off[i]; const z = g.off[i + 1] - 1; while (j < z && g.s[j] < s) j++; const a = Math.max(g.off[i], j - 1), d = g.s[j] - g.s[a], t = d > 0 ? (s - g.s[a]) / d : 1, m = t < .5 ? a : j, mix = v => v[a] + (v[j] - v[a]) * t; return { hi: mix(e.hi), lo: mix(e.lo), kh: q.list[e.kh[m]], kl: q.list[e.kl[m]] };
+}
+/* ---------- Casos que gobiernan ----------
+   Cualquier número de combinaciones se reduce a estos casos. Cada uno conserva las demás fuerzas de su misma combinación y sección. */
+const crit = (q, k) => k === 'MR' ? { v: q.mres().hi, k: q.mres().kh, s: 1 } : k.endsWith('+') ? { v: q.comp(k.slice(0, -1)).hi, k: q.comp(k.slice(0, -1)).kh, s: 1 } : { v: q.comp(k.slice(0, -1)).lo, k: q.comp(k.slice(0, -1)).kl, s: -1 };
+/* La envolvente vista por uno de esos casos: en cada sección, los valores de la combinación que da ese extremo */
+function govRes(q, key) {
+  if (!q.env) return q; const S = q.sub || (q.sub = {}); if (S[key]) return S[key]; const by = {};
+  return S[key] = { ...q, one: true, comp(c) { if (by[c]) return by[c]; const { k } = crit(q, key), n = k.length, v = new Float64Array(n), mx = { hi: 0, lo: 0 }, g = an.g; for (let j = 0; j < n; j++) v[j] = q.at(c, j, k[j]); F.forEach((_, i) => { for (let j = g.off[i]; j < g.off[i + 1]; j++) { if (v[j] > mx.hi) Object.assign(mx, { hi: v[j], ih: i, kh: k[j] }); if (v[j] < mx.lo) Object.assign(mx, { lo: v[j], il: i, kl: k[j] }); } }); return by[c] = { hi: v, lo: v, kh: k, kl: k, mx, one: true }; } };
+}
+const FC = Object.keys(CMP), isCol = i => orient(F[i]) !== 'Horizontal members';
+/* Casos que gobiernan un conjunto de barras: [caso, barra, posición, combinación, fuerzas concomitantes, momento resultante] */
+function govern(q, ids) {
+  const g = an.g, top = {}; FC.forEach(c => { const m = q.comp(c).mx; top[c] = Math.max(m.hi, -m.lo); }); const all = (j, k) => { const v = {}; FC.forEach(c => v[c] = q.at(c, j, k)); v.MR = Math.hypot(v.M2, v.M3); return v; };
+  return GOV.map(([key, name]) => {
+    const { v, k, s } = crit(q, key), c = key === 'MR' ? 'MR' : key.slice(0, -1), tol = 1e-7 * (c === 'MR' ? Math.max(top.M2, top.M3) : top[c]), pool = key === 'MR' ? ids.filter(i => { if (!isCol(i)) return false; const e = q.comp('P'); for (let j = g.off[i]; j < g.off[i + 1]; j++) if (Math.max(e.hi[j], -e.lo[j]) > 1e-4 * top.P) return true; return false; }) : ids;
+    let b = null; const second = f => /^M/.test(c) ? Math.abs(f.P) : f.MR; /* en empate, la sección con más momento, o con más axial si el caso es de momento */
+    pool.forEach(i => { for (let j = g.off[i]; j < g.off[i + 1]; j++) { const d = b ? (v[j] - b.v) * s : 1; if (!b || d > tol) b = { i, j, k: k[j], v: v[j], f: null }; else if (d >= -tol && v[j]) { b.f = b.f || all(b.j, b.k); const f = all(j, k[j]); if (second(f) > second(b.f) * (1 + 1e-9)) b = { i, j, k: k[j], v: b.v, f }; } } });
+    return b && Math.max(top[c === 'MR' ? 'M3' : c], c === 'MR' ? top.M2 : 0) > 1e-9 ? { key, c, name, i: b.i, s: g.s[b.j], k: b.k, f: b.f || all(b.j, b.k) } : null;
+  }).filter(Boolean);
+}
+let govBy = 'sec';
+const GBY = { sec: 'Section', grp: 'Group', bar: 'Member', sup: 'Support' };
+function govSets() {
+  const some = sel.f.includes(1), ok = i => !some || sel.f[i]; if (govBy === 'bar') return F.map((f, i) => i).filter(ok).map(i => [F[i].id, [i]]);
+  return [...setRows()[govBy]].map(([n, o]) => [n, (o.f || []).filter(ok)]).filter(o => o[1].length);
+}
+function govTable(q) {
+  const num = k => q.list[k].name.replace(/^\D+/, ''), used = new Set(), at = s => +(s / U[2]).toFixed(3), rows = [], base = { warn: envWarn(q) }, tail = () => ` ${fi(q.list.length)} ${q.list.length === 1 ? 'case reduces' : 'cases reduce'} to ${fi(used.size)} that ${used.size === 1 ? 'governs' : 'govern'}.`;
+  if (govBy === 'sup') {
+    const e = q.react(), sup = supNodes().map((i, n) => [N[i].id, i, n]).filter(([, i]) => !sel.n.includes(1) || sel.n[i]).sort((a, b) => a[0] - b[0]); sup.forEach(([id, , n]) => RL.forEach((t, c) => { const o = n * 6; if (Math.max(e.hi[o + c], -e.lo[o + c]) < 1e-6) return; [['max.', e.kh], ['min.', e.kl]].forEach(([w, k]) => { const m = k[o + c]; used.add(m); rows.push([id, `${t} ${w}`, num(m), ...RL.map((_, j) => [q.reactAt(o + j, m), +(j > 2), '', j === c])]); }); }));
+    return { ...base, used, head: ['Joint', 'Case', 'Comb.', ...RL], rows, note: `${envName()}. Reactions in ${uz(0)} and ${uz(1)}, global axes.${sel.n.includes(1) ? ' Selected joints only.' : ''}${tail()}` };
+  }
+  govSets().forEach(([n, ids]) => govern(q, ids).forEach(r => { used.add(r.k); rows.push([n, r.name, ...(govBy === 'bar' ? [] : [String(F[r.i].id)]), at(r.s), num(r.k), ...FC.map(c => [r.f[c], CMP[c][2], '', c === r.c]), r.key === 'MR' || isCol(r.i) ? [r.f.MR, 1, '', r.c === 'MR'] : '']); }));
+  return { ...base, used, rows, head: [GBY[govBy], 'Case', ...(govBy === 'bar' ? [] : ['Member']), 'at', 'Comb.', ...FC, 'M res.'], note: `${envName()}. Forces in ${uz(0)} and ${uz(1)}, positions in ${U[4]} from the start joint.${sel.f.includes(1) ? ' Selected members only.' : ''}${tail()}` };
+}
+function dlgGov() {
+  if (!M) return; if (!M.loads.length) return toast('The model has no load cases.');
+  envStart(() => {
+    const q = envRes(); if (q.err) return toast('No results. ' + q.err); const d = $('#dlg'), max = 600; if (d.open) return; let t; d.classList.add('wide', 'xl'); d.onclose = () => { d.classList.remove('wide', 'xl'); d.onclose = null; };
+    d.innerHTML = `<h2>Governing cases</h2><form class="f" method="dialog"><p>Each row takes one maximum or minimum, in bold, with the other forces of the same combination at the same section. Columns with axial force add the largest resultant moment, √(M2² + M3²).</p><div class="dgt"><label>By <select id="v-b">${Object.entries(GBY).map(([k, n]) => `<option value="${k}">${n}</option>`).join('')}</select></label></div><p id="v-n"></p>${envWarn(q) ? `<p class="warn">${esc(envWarn(q))}</p>` : ''}<div class="tw" id="v-t"></div><div class="btns"><button class="btn pri" autofocus>Close</button><button class="btn" type="button" id="v-x">Copy table for Excel</button><button class="btn" type="button" id="v-l">Copy list of combinations</button><button class="btn" type="button" id="v-e">Change combinations…</button><button class="btn" type="button" id="v-p">Print or save as PDF</button></div></form>`;
+    const paint = () => { t = govTable(q); $('#v-n').textContent = t.note + (t.rows.length > max ? ` Showing the first ${max} of ${fi(t.rows.length)} rows; the copy includes them all.` : ''); $('#v-t').innerHTML = tableHtml(t, max); }; $('#v-b').value = govBy; $('#v-b').onchange = e => { govBy = e.target.value; paint(); };
+    $('#v-x').onclick = () => copy(tableText(t)); $('#v-l').onclick = () => copy([...t.used].map(k => +q.list[k].c.id).sort((a, b) => a - b).join(' ')); $('#v-e').onclick = () => { d.close(); setTimeout(dlgEnv); }; $('#v-p').onclick = () => { d.close(); report({ gov: true }); }; paint(); d.showModal();
+  });
 }
 function dlgEnv() {
   if (!M) return; if (!M.loads.length) return toast('The model has no load cases.'); const d = $('#dlg'), nc = M.combos.length, L = ENV.txt === 'L' || !nc, kind = L ? 'L' : ENV.txt ? 'R' : 'A'; d.onclose = null; d.classList.remove('wide');
@@ -809,13 +859,13 @@ function dlgEnv() {
   const val = () => d.querySelector('[name=n-k]:checked').value, txt = () => ({ A: '', L: 'L', R: $('#n-t').value.trim() })[val()];
   const upd = () => { const t = txt(), n = val() === 'R' && !t ? 0 : envPick(t).length; $('#n-c').textContent = val() !== 'R' ? '' : n ? `${fi(n)} ${n === 1 ? 'combination' : 'combinations'}` : t ? 'No combination has those numbers.' : 'Type numbers or ranges, such as 101 to 120, 205.'; $('#n-ok').disabled = !n; };
   $('#n-t').oninput = () => { d.querySelector('[value=R]').checked = true; upd(); }; d.querySelector('form').onchange = e => { if (e.target.value === 'R') $('#n-t').focus(); upd(); };
-  d.querySelector('form').onsubmit = e => { if (e.submitter && e.submitter.value === 'no') return; ENV.txt = txt(); cs = 'E'; $('#case').value = 'E'; if (tab === 'vis') pVis(); showRes(RV.on && RV.on !== 'def' ? RV.on : 'M3'); }; upd(); d.showModal();
+  d.querySelector('form').onsubmit = e => { if (e.submitter && e.submitter.value === 'no') return; ENV.txt = txt(); if (cs[0] !== 'E') cs = 'E'; $('#case').value = cs; if (tab === 'vis') pVis(); showRes(RV.on && RV.on !== 'def' ? RV.on : 'M3'); }; upd(); d.showModal();
 }
 
 /* ---------- Tablas ---------- */
 /* Una tabla es { note, head, rows, foot }; cada celda, texto o [valor, exponente de longitud, combinación] */
-const cell = (v, h) => Array.isArray(v) ? `<td>${fz(v[0], v[1])}${v[2] ? ` <small>(${esc(v[2])})</small>` : ''}</td>` : h ? `<th>${esc(v)}</th>` : `<td${typeof v === 'string' && !/^\d+$/.test(v) ? ' class="tx"' : ''}>${esc(v)}</td>`;
-const tableHtml = (t, max) => `<table class="num"><thead><tr>${t.head.map(h => `<th${h === 'Section' ? ' class="tx"' : ''}>${esc(h)}</th>`).join('')}</tr></thead><tbody>${t.rows.slice(0, max).map(r => `<tr>${r.map((v, j) => cell(v, !j)).join('')}</tr>`).join('')}</tbody>${t.foot ? `<tfoot>${t.foot.map(r => `<tr>${r.map((v, j) => cell(v, !j)).join('')}</tr>`).join('')}</tfoot>` : ''}</table>`;
+const cell = (v, h) => Array.isArray(v) ? `<td${v[3] ? ' class="key"' : ''}>${fz(v[0], v[1])}${v[2] ? ` <small>(${esc(v[2])})</small>` : ''}</td>` : h ? `<th>${esc(v)}</th>` : `<td${typeof v === 'string' && v && !/^\d+$/.test(v) ? ' class="tx"' : ''}>${esc(v)}</td>`;
+const tableHtml = (t, max) => `<table class="num"><thead><tr>${t.head.map(h => `<th${h === 'Section' || h === 'Case' ? ' class="tx"' : ''}>${esc(h)}</th>`).join('')}</tr></thead><tbody>${t.rows.slice(0, max).map(r => `<tr>${r.map((v, j) => cell(v, !j)).join('')}</tr>`).join('')}</tbody>${t.foot ? `<tfoot>${t.foot.map(r => `<tr>${r.map((v, j) => cell(v, !j)).join('')}</tr>`).join('')}</tfoot>` : ''}</table>`;
 const tableText = t => { const w = t.head.map((_, j) => t.rows.some(r => Array.isArray(r[j]) && r[j][2])); return [t.head.flatMap((h, j) => w[j] ? [h, h + ' comb.'] : [h]), ...t.rows.map(r => r.flatMap((v, j) => Array.isArray(v) ? [xl(+(v[0] / U[1] / U[2] ** v[1]).toFixed(4)), ...(w[j] ? [v[2].replace(/^\D+/, '')] : [])] : [typeof v === 'number' ? xl(v) : v]))].map(r => r.join('\t')).join('\n'); };
 function tableDlg(title, t) {
   const d = $('#dlg'), max = 500; d.onclose = null; d.classList.add('wide'); d.innerHTML = `<h2>${title}</h2><form class="f" method="dialog"><p>${esc(t.note)}${t.rows.length > max ? ` Showing the first ${max} of ${fi(t.rows.length)} rows; the copy includes them all.` : ''}</p>${t.warn ? `<p class="warn">${esc(t.warn)}</p>` : ''}<div class="tw">${tableHtml(t, max)}</div><div class="btns"><button class="btn pri" autofocus>Close</button><button class="btn" type="button" id="q-x">Copy table for Excel</button></div></form>`;
@@ -857,22 +907,22 @@ const headText = () => (strip || []).map(t => el('div', t).textContent);
 const paneName = p => p.bar.querySelector('select').selectedOptions[0].textContent + (p.k >= 0 ? p.at === null ? ', projection' : `, ${ax.n[p.k]} = ${L_(p.at * ax.sg[p.k])}` : '');
 const saveAs = (blob, name) => { const a = el('a'); a.href = URL.createObjectURL(blob); a.download = name; document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 5000); };
 const outName = t => `${fileName.replace(/\.[^.]*$/, '')}-${t}`.replace(/[^\p{L}\p{N}._-]+/gu, '-') + '.png';
-const resTag = () => RV.on ? `${RV.on}-${cs === 'E' ? 'envelope' : cs.replace(/^C/, '')}` : cs && O.loads ? `loads-${cs.replace(/^C/, '')}` : 'view';
+const resTag = () => RV.on ? `${RV.on}-${cs[0] === 'E' ? 'envelope' + cs.slice(1).replace('+', '-max').replace(/-$/, '-min') : cs.replace(/^C/, '')}` : cs && O.loads ? `loads-${cs.replace(/^C/, '')}` : 'view';
 function dlgExport() {
   if (!M) return; const q = RV.on && cs && anRes(); if (q && q.wait) return toast(q.wait); const ok = q && !q.err, d = $('#dlg'), n = sel.f.reduce((a, b) => a + b, 0), many = big < 0 && nP > 1, chk = (id, t, on) => `<label><input type="checkbox" id="${id}" ${on ? 'checked' : ''}>${t}</label>`; d.onclose = null; d.classList.remove('wide');
-  d.innerHTML = `<h2>Export</h2><form class="f" method="dialog">${many ? `<fieldset class="plain"><legend>Views</legend><label><input type="radio" name="e-v" value="one" checked>Active view, ${esc(paneName(panes[act]))}</label><label><input type="radio" name="e-v" value="all">All ${nP} views</label></fieldset>` : ''}<h3>Image</h3><p>High resolution, on a white background, with the model, case and units.</p><div class="btns"><button class="btn" type="button" id="e-i">Save image</button><button class="btn" type="button" id="e-c">Copy image</button></div><h3>Report</h3><p>In the print window, choose “Save as PDF” as the printer.</p>${chk('e-w', 'Views', true)}${ok && CMP[RV.on] ? chk('e-f', `Table of ${resName(RV.on)} by member${n ? ', selected members' : ''}`, true) : ''}${ok && RV.on === 'reac' ? chk('e-r', 'Table of support reactions', true) : ''}${ok && n && CMP[RV.on] ? chk('e-m', n > 20 ? 'Diagrams of the first 20 selected members' : `Diagrams of the ${n === 1 ? 'selected member' : n + ' selected members'}`, true) : ''}<div class="btns"><button class="btn pri" type="button" id="e-p">Print or save as PDF</button><button class="btn">Close</button></div></form>`;
+  d.innerHTML = `<h2>Export</h2><form class="f" method="dialog">${many ? `<fieldset class="plain"><legend>Views</legend><label><input type="radio" name="e-v" value="one" checked>Active view, ${esc(paneName(panes[act]))}</label><label><input type="radio" name="e-v" value="all">All ${nP} views</label></fieldset>` : ''}<h3>Image</h3><p>High resolution, on a white background, with the model, case and units.</p><div class="btns"><button class="btn" type="button" id="e-i">Save image</button><button class="btn" type="button" id="e-c">Copy image</button></div><h3>Report</h3><p>In the print window, choose “Save as PDF” as the printer.</p>${chk('e-w', 'Views', true)}${ok && CMP[RV.on] ? chk('e-f', `Table of ${resName(RV.on)} by member${n ? ', selected members' : ''}`, true) : ''}${ok && q.env ? chk('e-g', `Governing cases by ${GBY[govBy].toLowerCase()}`, true) : ''}${ok && RV.on === 'reac' ? chk('e-r', 'Table of support reactions', true) : ''}${ok && n && CMP[RV.on] ? chk('e-m', n > 20 ? 'Diagrams of the first 20 selected members' : `Diagrams of the ${n === 1 ? 'selected member' : n + ' selected members'}`, true) : ''}<div class="btns"><button class="btn pri" type="button" id="e-p">Print or save as PDF</button><button class="btn">Close</button></div></form>`;
   const all = () => many && d.querySelector('[name=e-v]:checked').value === 'all', shotOf = () => withShot(show => picture(all() ? show : [panes[act]], true)), on = id => !!($('#' + id) && $('#' + id).checked);
   $('#e-i').onclick = () => shotOf().toBlob(b => { saveAs(b, outName(resTag())); toast('Image saved in the downloads folder.'); });
   $('#e-c').onclick = async () => { try { const c = shotOf(); await navigator.clipboard.write([new ClipboardItem({ 'image/png': new Promise(r => c.toBlob(r)) })]); toast('Image copied. Paste it into your document.'); } catch (_) { toast('The browser did not allow copying the image. Use “Save image”.'); } };
-  $('#e-p').onclick = () => { const o = { views: on('e-w') && (all() ? 'all' : 'one'), force: on('e-f'), react: on('e-r'), mem: on('e-m') ? [...sel.f].flatMap((v, i) => v ? i : []).slice(0, 20) : [], set: /V3|M2/.test(RV.on) ? 'm' : /^[PT]$/.test(RV.on) ? 'A' : 'M' }; if (!o.views && !o.force && !o.react && !o.mem.length) return toast('Choose what the report contains.'); d.close(); report(o); };
+  $('#e-p').onclick = () => { const o = { gov: on('e-g'), views: on('e-w') && (all() ? 'all' : 'one'), force: on('e-f'), react: on('e-r'), mem: on('e-m') ? [...sel.f].flatMap((v, i) => v ? i : []).slice(0, 20) : [], set: /V3|M2/.test(RV.on) ? 'm' : /^[PT]$/.test(RV.on) ? 'A' : 'M' }; if (!o.gov && !o.views && !o.force && !o.react && !o.mem.length) return toast('Choose what the report contains.'); d.close(); report(o); };
   d.showModal();
 }
 /* Informe en una página aparte que solo existe al imprimir */
 async function report(o) {
-  const q = RV.on && cs ? anRes() : cs && o.mem && o.mem.length ? anRes() : null, h = [`<h1>${esc(modelName())}</h1><p>${esc(fileName)}</p>`]; const any = o.force || o.react || (o.mem && o.mem.length); if (headText().length) h.push(`<p>${headText().filter(t => !/left out$/.test(t)).map(esc).join(' &nbsp; ')}</p>`); else if (cs) h.push(`<p>${esc(caseName())}</p>`); if (q && envWarn(q)) h.push(`<p><b>${esc(envWarn(q))}</b></p>`);
+  const q = RV.on && cs ? anRes() : cs && o.mem && o.mem.length ? anRes() : null, h = [`<h1>${esc(modelName())}</h1><p>${esc(fileName)}</p>`]; const any = o.force || o.react || (o.mem && o.mem.length); if (headText().length) h.push(`<p>${headText().filter(t => !/left out$/.test(t)).map(esc).join(' &nbsp; ')}</p>`); else if (cs) h.push(`<p>${esc(caseName())}</p>`); const G = o.gov && envRes(); if (G && !o.views) h.length = 1; if (G || q && envWarn(q)) envWarn(G || q) && h.push(`<p><b>${esc(envWarn(q))}</b></p>`);
   if (o.views) withShot(show => (o.views === 'all' ? show : [panes[act]]).forEach(p => h.push(`<div class="view-img"><h2>${esc(paneName(p))}</h2><img alt="" src="${picture([p]).toDataURL('image/png')}"></div>`)));
-  const tab = (t, d) => h.push(`<h2>${t}</h2><p>${esc(d.note)}</p>${tableHtml(d, 1000)}${d.rows.length > 1000 ? `<p>First 1000 of ${fi(d.rows.length)} rows.</p>` : ''}`); if (q && !q.err) { if (o.react) tab('Support reactions', reactTable(q)); if (o.force) tab(resName(RV.on) + ' by member', forceTable(q, RV.on)); (o.mem || []).forEach(i => h.push(`<div class="dg"><h2>Member ${F[i].id}, ${esc(F[i].m.sec || 'no section')}, ${L_(F[i].L, 2)}</h2>${{ M: ['V2', 'M3'], m: ['V3', 'M2'], A: ['P', 'T'] }[o.set].map(c => dgForce(q, i, c)).join('')}</div>`)); }
-  if (any || RV.on) h.push('<p>Linear static analysis computed by STAAD Viewer. Compare it with STAAD or SAP2000 before using it in a design.</p>');
+  const tab = (t, d) => h.push(`<h2>${t}</h2><p>${esc(d.note)}</p>${tableHtml(d, 1000)}${d.rows.length > 1000 ? `<p>First 1000 of ${fi(d.rows.length)} rows.</p>` : ''}`); if (G && !G.err) tab('Governing cases by ' + GBY[govBy].toLowerCase(), govTable(G)); if (q && !q.err) { if (o.react) tab('Support reactions', reactTable(q)); if (o.force) tab(resName(RV.on) + ' by member', forceTable(q, RV.on)); (o.mem || []).forEach(i => h.push(`<div class="dg"><h2>Member ${F[i].id}, ${esc(F[i].m.sec || 'no section')}, ${L_(F[i].L, 2)}</h2>${{ M: ['V2', 'M3'], m: ['V3', 'M2'], A: ['P', 'T'] }[o.set].map(c => dgForce(q, i, c)).join('')}</div>`)); }
+  if (any || G || RV.on) h.push('<p>Linear static analysis computed by STAAD Viewer. Compare it with STAAD or SAP2000 before using it in a design.</p>');
   const n = $('#print'), was = document.title; n.innerHTML = h.join(''); await Promise.all([...n.querySelectorAll('img')].map(i => i.decode().catch(() => { }))); document.title = fileName.replace(/\.[^.]*$/, ''); addEventListener('afterprint', () => { document.title = was; n.innerHTML = ''; }, { once: true }); print();
 }
 /* Gráfica de una barra: una curva, o máxima y mínima en una envolvente */
@@ -883,7 +933,7 @@ function dgChart(f, t, un, ss, fm, down) {
   const h = v.reduce((m, p) => p.v > m.v ? p : m), l = v.reduce((m, p) => p.v < m.v ? p : m), by = p => p.k ? ` (${esc(p.k)})` : ''; return `<figure data-c="${t}"><figcaption><b>${t}</b><span class="now"></span><small>Max. ${fm(h.v)}${by(h)} at ${L_(h.s, 2)}<br>Min. ${fm(l.v)}${by(l)} at ${L_(l.s, 2)}</small></figcaption><svg viewBox="0 0 ${W} ${H}" role="img" aria-label="${t}: maximum ${fm(h.v)}, minimum ${fm(l.v)} ${un}"><path d="${area(1)}" class="pos"/><path d="${area(-1)}" class="neg"/>${ss.map((pts, i) => `<path d="M${pts.map(p => `${X(p.s)} ${y(p.v)}`).join('L')}" class="ln${i ? ' env' : ''}"/>`).join('')}<path d="M${x0} ${z}H${x1}" class="ax"/><line class="cur" y1="4" y2="${H - 4}"/></svg></figure>`;
 }
 function dgForce(q, i, c) {
-  const e = q.env && q.comp(c), o = e && an.g.off[i], ss = e ? [[e.hi, e.kh], [e.lo, e.kl]].map(([v, k]) => span(i, v).map((p, j) => ({ ...p, k: q.list[k[o + j]].name }))) : [q.st[i].map(p => ({ s: p.s, v: p[c] }))]; return dgChart(F[i], `${resName(c)} (${uz(CMP[c][2])})`, uz(CMP[c][2]), ss, v => fz(v, CMP[c][2]), CMP[c][4] < 0);
+  const e = q.env && q.comp(c), o = e && an.g.off[i], ss = e ? (e.one ? [[e.hi, e.kh]] : [[e.hi, e.kh], [e.lo, e.kl]]).map(([v, k]) => span(i, v).map((p, j) => ({ ...p, k: q.list[k[o + j]].name }))) : [q.st[i].map(p => ({ s: p.s, v: p[c] }))]; return dgChart(F[i], `${resName(c)} (${uz(CMP[c][2])})`, uz(CMP[c][2]), ss, v => fz(v, CMP[c][2]), CMP[c][4] < 0);
 }
 /* Diagramas de la ventana abierta, como imagen con fondo blanco */
 async function dgImage(f) {
@@ -904,7 +954,7 @@ function dlgDiag(i) {
   const chart = (t, un, pts, get, fm, down) => dgChart(f, t, un, [pts.map(p => ({ s: p.s, v: get(p) }))], fm, down);
   let q, df; const now = () => {
     const k = SET[dgSet], v = q && !q.err && (q.env || fuerzas(q.r.end[i], q.ld.frame.get(i), s)), X = x0 + s / f.L * (x1 - x0); $('#g-o').textContent = L_(s, 2); if (!v) return; d.querySelectorAll('.cur').forEach(l => { l.setAttribute('x1', X); l.setAttribute('x2', X); });
-    const g = d.querySelectorAll('.now'); if (q.env) return [k[1], k[2]].forEach((c, j) => { const e = envAt(q, c, i, s), le = CMP[c][2]; g[j].innerHTML = `${fz(e.hi, le)} <i>(${esc(e.kh.name)})</i> / ${fz(e.lo, le)} <i>(${esc(e.kl.name)})</i>`; });
+    const g = d.querySelectorAll('.now'); if (q.env) return [k[1], k[2]].forEach((c, j) => { const e = envAt(q, c, i, s), le = CMP[c][2]; g[j].innerHTML = q.one ? `${fz(e.hi, le)} <i>(${esc(e.kh.name)})</i>` : `${fz(e.hi, le)} <i>(${esc(e.kh.name)})</i> / ${fz(e.lo, le)} <i>(${esc(e.kl.name)})</i>`; });
     [k[1], k[2]].forEach((c, j) => g[j].textContent = `${fz(v[c], CMP[c][2])} ${uz(CMP[c][2])}`); if (k[3]) { let j = df.findIndex(p => p.s >= s); j = Math.max(1, j); const a = df[j - 1], b = df[j], t = b.s > a.s ? (s - a.s) / (b.s - a.s) : 0; g[2].textContent = dz(a[k[3]] + (b[k[3]] - a[k[3]]) * t); }
   };
   const paint = () => {
@@ -938,7 +988,7 @@ function run(k) {
   if (!M) return; if (k === 'side') return showSide();
   if (/^(sel|cut|pan|rot|zoom)$/.test(k)) return setTool(k); if (k[0] === 'w' && k[1]) { nP = +k[1]; big = -1; return layout(); }
   if (k === 'v3d') return panes[act].set('3d'); if (/^v\d$/.test(k)) return panes[act].set('p' + k[1]); if (k === 'up' || k === 'dn') return panes[act].step(k === 'up' ? 1 : -1);
-  if (/^r_/.test(k)) return showRes(k.slice(2)); if (k === 'ropt') return dlgRes(); if (k === 'rtab') { if (RV.on !== 'reac') showRes('reac'); return dlgReac(); } if (k === 'ftab') { if (!CMP[RV.on]) showRes('M3'); return dlgForces(); } if (k === 'renv') return dlgEnv(); if (k === 'exp') return dlgExport();
+  if (/^r_/.test(k)) return showRes(k.slice(2)); if (k === 'ropt') return dlgRes(); if (k === 'rtab') { if (RV.on !== 'reac') showRes('reac'); return dlgReac(); } if (k === 'ftab') { if (!CMP[RV.on]) showRes('M3'); return dlgForces(); } if (k === 'renv') return dlgEnv(); if (k === 'rgov') return dlgGov(); if (k === 'exp') return dlgExport();
   if (/^lc_/.test(k)) return setCase(k.slice(3)); if (k === 'lcomb') return dlgCombos(); if (k === 'lnext' || k === 'lprev') return stepCase(k === 'lnext' ? 1 : -1);
   if (/^k_/.test(k)) return A_.kind(k[2]); if (/^pl\d/.test(k)) return A_.plane(+k[2]); if (k === 'ids') return dlgIds(); if (k in O) return opt(k); A_[k] && A_[k]();
 }
@@ -954,7 +1004,7 @@ const MENU = () => { return [
   ['View', [['v3d', '3D view'], ['v2', 'Plan ' + pn(2)], ['v1', 'Elevation ' + pn(1)], ['v0', 'Elevation ' + pn(0)], ['up', 'Next plane', 'PgUp'], ['dn', 'Previous plane', 'PgDn'], 0, ['fit', 'Show all', 'F'], ['fitS', 'Zoom to selection'], ['zoom', 'Zoom to a window', 'Z'], 0, ['only', 'Isolate selection', 'I'], ['hide', 'Hide selection'], ['unhide', 'Show everything again'], ['show', 'Remove hiding and limits'], ['reset', 'Back to the initial view', 'O'], 0, ['side', 'Side panel', 'B'], ['persp', 'Perspective', , 1], ['ext', 'Extruded sections', 'E', 1]]],
   ['Select', [['all', 'All', 'Ctrl A'], ['ps', 'Previous selection', 'P'], ['inv', 'Invert'], ['clr', 'Clear', 'Esc'], 0, ['k_n', 'All joints'], ['k_f', 'All members'], ['k_s', 'All plates'], ['supp', 'Supported joints'], 0, ['ids', 'By number, group or range…', 'N'], ['cut', 'With a cutting line', 'L'], ['pl2', `On plane ${pn(2)} of the selected joint`], ['pl1', `On plane ${pn(1)} of the selected joint`], ['pl0', `On plane ${pn(0)} of the selected joint`], 0, ['same', 'Same section'], ['par', 'Members parallel to the selected one'], ['conn', 'Connected to the selection'], ['nod', 'Joints of the selection'], 0, ['minus', 'Remove instead of add', , 1]]],
   ['Loads', loadMenu()],
-  ['Results', [['ropt', 'Display member forces…', 'F8'], ['renv', 'Envelope…', 'F9'], 0, ...Object.keys(CMP).map(c => ['r_' + c, `${CMP[c][0]}, ${c}`, , 2, RV.on === c]), 0, ['r_def', 'Deformed shape', 'F6', 2, RV.on === 'def'], ['r_reac', 'Reactions', 'F7', 2, RV.on === 'reac'], ['ftab', 'Member force table…'], ['rtab', 'Reaction table…'], 0, ['r_', 'Remove results', 'F4']]],
+  ['Results', [['ropt', 'Display member forces…', 'F8'], ['renv', 'Envelope…', 'F9'], ['rgov', 'Governing cases…'], 0, ...Object.keys(CMP).map(c => ['r_' + c, `${CMP[c][0]}, ${c}`, , 2, RV.on === c]), 0, ['r_def', 'Deformed shape', 'F6', 2, RV.on === 'def'], ['r_reac', 'Reactions', 'F7', 2, RV.on === 'reac'], ['ftab', 'Member force table…'], ['rtab', 'Reaction table…'], 0, ['r_', 'Remove results', 'F4']]],
   ['Help', [['find', 'Search objects and commands', 'Ctrl K'], ['keys', 'Mouse and keyboard']]]]; };
 function menus() {
   const n = $('#menus'); n.setAttribute('role', 'menubar'); n.innerHTML = MENU().map((m, i) => `<div role="none"><button role="menuitem" aria-haspopup="true" aria-expanded="false" data-m="${i}">${m[0]}</button></div>`).join('');
@@ -1073,8 +1123,8 @@ document.addEventListener('focusin', e => { tipOff(); const b = e.target.closest
 if (matchMedia('(hover:none)').matches) $('#file').removeAttribute('accept'); /* los selectores de celular bloquean .std por no conocer la extensión */
 if (narrow()) nP = 1; theme(); readC(); syncTools(); menus(); side();
 const hot = window.claude && window.claude.hot; if (hot && hot.snapshot) hot.snapshot(() => M ? { t: fileText.length < 2e6 ? fileText : '', name: fileName, sel: KIND.map(k => { const a = []; sel[k].forEach((v, i) => v && a.push(i)); return a; }), u: UN.indexOf(U), cs, O } : {});
-const start = d => { d = d || {}; if (d.O) Object.assign(O, d.O); if (d.t) loadText(d.t, d.name); else welcome(); if (d.sel && M) { KIND.forEach((k, j) => d.sel[j].forEach(i => { if (i < sel[k].length) sel[k][i] = 1; })); if (UN[d.u]) { U = UN[d.u]; $('#units').value = d.u; } cs = d.cs === 'E' ? '' : d.cs || ''; $('#case').value = cs; panes.forEach(p => p.head()); afterSel(); } syncTools(); };
+const start = d => { d = d || {}; if (d.O) Object.assign(O, d.O); if (d.t) loadText(d.t, d.name); else welcome(); if (d.sel && M) { KIND.forEach((k, j) => d.sel[j].forEach(i => { if (i < sel[k].length) sel[k][i] = 1; })); if (UN[d.u]) { U = UN[d.u]; $('#units').value = d.u; } cs = d.cs && d.cs[0] === 'E' ? '' : d.cs || ''; $('#case').value = cs; panes.forEach(p => p.head()); afterSel(); } syncTools(); };
 if (hot && hot.ready) hot.ready(start); else start(hot && hot.data);
 if (!R) toast('This browser does not provide WebGL: only labels and symbols will be shown.');
-window.visor = { abrir: loadText, estado: () => ({ sel: { nudos: [...sel.n].flatMap((v, i) => v ? N[i].id : []), barras: [...sel.f].flatMap((v, i) => v ? F[i].id : []), placas: [...sel.s].flatMap((v, i) => v ? S[i].id : []) }, panes }), ejecutar: run, resultado: anRes };
+window.visor = { abrir: loadText, estado: () => ({ sel: { nudos: [...sel.n].flatMap((v, i) => v ? N[i].id : []), barras: [...sel.f].flatMap((v, i) => v ? F[i].id : []), placas: [...sel.s].flatMap((v, i) => v ? S[i].id : []) }, panes }), ejecutar: run, resultado: anRes, gobiernan: ids => govern(envRes(), ids) };
 }
