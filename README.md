@@ -4,7 +4,7 @@ Visor de modelos estructurales de STAAD.Pro (`.std`) en el navegador, con vistas
 
 ## Uso
 
-Abra `index.html` en un navegador con WebGL y elija un archivo `.std`, o arrástrelo a la ventana. **Ver modelo de ejemplo** abre una nave inventada para probar el visor. El archivo se lee en el propio navegador y no se envía a ningún servidor.
+Abra `index.html` en un navegador con WebGL y busque un archivo `.std` en el PC con **Abrir** (`Ctrl O`), o arrástrelo a la ventana. **Ver modelo de ejemplo** abre una nave inventada para probar el visor. El archivo se lee en el propio navegador y no se envía a ningún servidor.
 
 Se necesita conexión a internet, porque three.js 0.147 y las fuentes se cargan desde una CDN.
 

@@ -83,6 +83,7 @@ nav>div>button[aria-expanded=true]{background:#fff;color:#1240e0}
 /* ---------- Barra de herramientas ---------- */
 #tools{display:flex;gap:2px;padding:5px 12px;border-bottom:1px solid var(--line);background:var(--zone);overflow-x:auto;flex:none;scrollbar-width:none}
 #tools button{flex:none;min-width:34px;height:34px;padding:0 7px;display:grid;place-items:center;border-radius:var(--r);font-weight:500;white-space:nowrap;transition:background .12s,opacity .2s}
+#tools [data-k=open]{display:flex;align-items:center;gap:6px;padding:0 10px 0 7px;color:var(--act)}
 #tools button:hover:enabled{background:var(--hover)}
 #tools button[aria-pressed=true]{background:light-dark(#d3ddff,#2c3b78);color:light-dark(#0d32b5,#fff)}
 #tools button[data-g=tool][aria-pressed=true]{background:var(--co);color:#fff}
@@ -197,7 +198,7 @@ aside{width:var(--side);flex:none;display:flex;flex-direction:column;border-righ
 .start{width:min(560px,100%)}
 .start h2{font:600 clamp(26px,4.4vw,38px)/1.15 var(--head);letter-spacing:-.015em;margin:0 0 10px;text-wrap:balance}
 .start p{margin:0 0 22px;color:var(--dim);font-size:16px;line-height:1.5;max-width:52ch;text-wrap:pretty}
-.dz{display:grid;justify-items:start;gap:14px;border:1.5px dashed var(--edge);border-radius:10px;padding:26px;background:var(--zone)}
+.dz{cursor:pointer;display:grid;justify-items:start;gap:14px;border:1.5px dashed var(--edge);border-radius:10px;padding:26px;background:var(--zone)}
 .dz .btns{margin:0;gap:10px}
 .dz .btn{min-height:42px;padding:4px 18px;font-size:15px}
 .dz .btn:not(.pri){background:var(--bg)}

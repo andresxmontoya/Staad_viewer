@@ -354,7 +354,8 @@ const segX = (a, b, c, d) => { const o = (p, q, r) => Math.sign((q[0] - p[0]) * 
 /* Objetos bajo el cursor, del más probable al menos: nudo, barra, placa */
 function hits(p, x, y, tol = 6) {
   const m = [x, y], P = p.at2, a = [], b = [], c = [];
-  if (O.nodes) p.nv.forEach(i => { const q = P(i), d = Math.hypot(q[0] - x, q[1] - y); if (d <= tol + 1) a.push({ k: 'n', i, d, z: q[2] }); });
+  const nt = Math.min(tol + 1, Math.max(1.5, p.gap * .3)); /* en mallas densas el nudo no le quita el clic a barras y placas */
+  if (O.nodes) p.nv.forEach(i => { const q = P(i), d = Math.hypot(q[0] - x, q[1] - y); if (d <= nt) a.push({ k: 'n', i, d, z: q[2] }); });
   p.fv.forEach(i => { const f = F[i], A = P(f.a), B = P(f.b), [d, z] = segD(m, A, B); const w = O.ext && f.sec ? Math.max(tol, Math.min(f.sec.h, f.sec.b) / 2 * A[3]) : tol; if (d <= w) b.push({ k: 'f', i, d, z }); });
   p.sv.forEach(i => { const q = S[i].n.map(P); if (inside(m, q)) c.push({ k: 's', i, d: 0, z: q.reduce((s, v) => s + v[2], 0) / q.length }); });
   const near = (u, v) => Math.abs(u.d - v.d) > 2 && !O.ext ? u.d - v.d : u.z - v.z || u.d - v.d; a.sort(near); b.sort(near); c.sort((u, v) => u.z - v.z);
@@ -548,7 +549,7 @@ const ICO = {
   auto: ic('<circle cx="12" cy="12" r="8"/><path d="M12 4a8 8 0 0 1 0 16z" fill="currentColor"/>'), light: ic('<circle cx="12" cy="12" r="4"/><path d="M12 3v2M12 19v2M3 12h2M19 12h2M5.6 5.6l1.4 1.4M17 17l1.4 1.4M18.4 5.6L17 7M7 17l-1.4 1.4"/>'), dark: ic('<path d="M19.5 14.5A8 8 0 0 1 9.5 4.5a8 8 0 1 0 10 10z"/>')
 };
 /* Botones: [orden, nombre, dibujo, tecla] */
-const T = [['side', 'Panel lateral', ic('<rect x="4" y="5" width="16" height="14" rx="1.5"/><path d="M10 5v14"/>'), 'B'], 0,
+const T = [['open', 'Buscar un archivo .std en el PC', ic('<path d="M3 18.5v-12h6l2 2.5h8V11M3 18.5L6 11h15.5l-3 7.5z"/>') + '<span>Abrir</span>', 'Ctrl O'], ['side', 'Panel lateral', ic('<rect x="4" y="5" width="16" height="14" rx="1.5"/><path d="M10 5v14"/>'), 'B'], 0,
 ['sel', 'Seleccionar por clic o ventana', ic('<path d="M6 3l12 9-5 1 3 6-3 1-3-6-4 4z"/>'), 'S'], ['cut', 'Seleccionar con línea de corte', ic('<path d="M4 20L20 4M5 7h6M13 17h6" />'), 'L'], ['pan', 'Desplazar', ic('<path d="M12 3v18M3 12h18M12 3l-3 3M12 3l3 3M12 21l-3-3M12 21l3-3M3 12l3-3M3 12l3 3M21 12l-3-3M21 12l-3 3"/>'), 'D'], ['rot', 'Girar la vista 3D', ic('<path d="M19.5 12a7.5 7.5 0 1 1-2.2-5.3L20 9M20 4v5h-5"/>'), 'G'], ['zoom', 'Ampliar una ventana', ic('<rect x="4" y="4" width="11" height="11" stroke-dasharray="2 2.5"/><path d="M15 15l5 5"/>'), 'Z'], 0,
 ['zin', 'Acercar', ic('<circle cx="10" cy="10" r="6"/><path d="M15 15l5 5M7 10h6M10 7v6"/>'), '+'], ['zout', 'Alejar', ic('<circle cx="10" cy="10" r="6"/><path d="M15 15l5 5M7 10h6"/>'), '−'], ['fit', 'Ver todo el modelo', ic('<path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5"/><rect x="9" y="9" width="6" height="6"/>'), 'F'], ['reset', 'Volver al estado inicial, sin selección ni cargas', ic('<path d="M3 11.5L12 4l9 7.5M6 9.5V20h12V9.5M10 20v-6h4v6"/>'), 'O'], 0,
 ['v3d', 'Vista 3D', '3D', '4'], ['v2', '', '', '1'], ['v1', '', '', '2'], ['v0', '', '', '3'], ['dn', 'Plano anterior', ic('<path d="M6 9l6 6 6-6"/>'), 'Av Pág'], ['up', 'Plano siguiente', ic('<path d="M6 15l6-6 6 6"/>'), 'Re Pág'], 0,
@@ -567,11 +568,11 @@ function setTool(t) { tool = t; panes.forEach(p => p.hov = null); syncTools(); d
 function syncTools() {
   const nm = { v2: ['Planta ' + pn(2), pn(2)], v1: ['Alzado ' + pn(1), pn(1)], v0: ['Alzado ' + pn(0), pn(0)] }, p = panes[act]; const pressed = k => k === tool || (k === 'side' && M && ($('#side').classList.contains('open') || (!narrow() && !$('#side').hidden))) || (O[k] === true && k in O) || k === 'w' + nP || (p && (k === 'v3d' ? p.k < 0 : /^v\d$/.test(k) && p.k === +k[1]));
   const h = $('#tools'); if (!h.children.length) { h.innerHTML = T.map(t => t ? `<button data-k="${t[0]}"${t[3] ? ` data-key="${t[3]}"` : ''}${/^(sel|cut|pan|rot|zoom)$/.test(t[0]) ? ' data-g="tool"' : ''}></button>` : '<i></i>').join(''); h.onclick = e => { const b = e.target.closest('button'); if (b) run(b.dataset.k); }; }
-  T.filter(Boolean).forEach(([k, t, i]) => { const b = h.querySelector(`[data-k="${k}"]`), [t2, i2] = nm[k] || [t, i]; b.disabled = !M; b.dataset.tip = t2; b.setAttribute('aria-label', t2); if (b.h !== i2) { b.innerHTML = i2; b.h = i2; } if (/^(side|sel|cut|pan|rot|zoom|v3d|v\d|w\d|ext|shrink|ln|lf|ls)$/.test(k)) b.setAttribute('aria-pressed', !!pressed(k)); });
+  T.filter(Boolean).forEach(([k, t, i]) => { const b = h.querySelector(`[data-k="${k}"]`), [t2, i2] = nm[k] || [t, i]; b.disabled = !M && k !== 'open'; b.dataset.tip = t2; b.setAttribute('aria-label', t2); if (b.h !== i2) { b.innerHTML = i2; b.h = i2; } if (/^(side|sel|cut|pan|rot|zoom|v3d|v\d|w\d|ext|shrink|ln|lf|ls)$/.test(k)) b.setAttribute('aria-pressed', !!pressed(k)); });
   document.querySelectorAll('.view').forEach(v => v.dataset.t = tool);
 }
 const MENU = () => { return [
-  ['Archivo', [['open', 'Abrir archivo .std…', 'Ctrl O'], ['demo', 'Abrir el modelo de ejemplo']]],
+  ['Archivo', [['open', 'Buscar archivo .std en el PC…', 'Ctrl O'], ['demo', 'Abrir el modelo de ejemplo']]],
   ['Ver', [['v3d', 'Vista 3D'], ['v2', 'Planta ' + pn(2)], ['v1', 'Alzado ' + pn(1)], ['v0', 'Alzado ' + pn(0)], ['up', 'Plano siguiente', 'Re Pág'], ['dn', 'Plano anterior', 'Av Pág'], 0, ['fit', 'Ver todo', 'F'], ['fitS', 'Acercar a la selección'], ['zoom', 'Ampliar una ventana', 'Z'], 0, ['only', 'Aislar la selección', 'I'], ['hide', 'Ocultar la selección'], ['unhide', 'Volver a ver todo'], ['show', 'Quitar ocultos y límites'], ['reset', 'Volver al estado original', 'O'], 0, ['side', 'Panel lateral', 'B'], ['persp', 'Perspectiva', , 1], ['ext', 'Secciones extruidas', 'E', 1]]],
   ['Seleccionar', [['all', 'Todo', 'Ctrl A'], ['ps', 'Selección anterior', 'P'], ['inv', 'Invertir'], ['clr', 'Limpiar', 'Esc'], 0, ['k_n', 'Todos los nudos'], ['k_f', 'Todas las barras'], ['k_s', 'Todas las placas'], ['supp', 'Nudos con apoyo'], 0, ['ids', 'Por número, grupo o rango…', 'N'], ['cut', 'Con línea de corte', 'L'], ['pl2', `En el plano ${pn(2)} del nudo elegido`], ['pl1', `En el plano ${pn(1)} del nudo elegido`], ['pl0', `En el plano ${pn(0)} del nudo elegido`], 0, ['same', 'De la misma sección'], ['par', 'Barras paralelas a la elegida'], ['conn', 'Conectados a la selección'], ['nod', 'Nudos de la selección'], 0, ['minus', 'Quitar en vez de agregar', , 1]]],
   ['Cargas', loadMenu()],
@@ -652,8 +653,8 @@ async function openFile(f) {
 /* Un archivo que no sirve no borra el modelo abierto */
 function refuse(m) { if (M) { $('#wait').hidden = true; toast(m); } else welcome(m); }
 function welcome(err) {
-  $('#wait').hidden = false; $('#wait').innerHTML = `<div class="start"><h2>Abra un modelo de STAAD.Pro</h2><p>Recórralo en 3D y por planos, seleccione nudos, barras y placas, y revise secciones y cargas.</p><div class="dz"><span>Arrastre aquí un archivo .std, o elíjalo de su equipo.</span><div class="btns"><button class="btn pri" id="w-open">Abrir archivo .std</button><button class="btn" id="w-demo">Ver modelo de ejemplo</button></div>${err ? `<p class="err" role="alert">${esc(err)}</p>` : ''}</div><p class="priv">El archivo se lee en este navegador y no se envía a ningún servidor.</p></div>`;
-  $('#w-open').onclick = () => run('open'); $('#w-demo').onclick = () => run('demo');
+  $('#wait').hidden = false; $('#wait').innerHTML = `<div class="start"><h2>Abra un modelo de STAAD.Pro</h2><p>Recórralo en 3D y por planos, seleccione nudos, barras y placas, y revise secciones y cargas.</p><div class="dz"><span>Busque un archivo .std en su equipo o arrástrelo aquí.</span><div class="btns"><button class="btn pri" id="w-open">Buscar en el PC</button><button class="btn" id="w-demo">Ver modelo de ejemplo</button></div>${err ? `<p class="err" role="alert">${esc(err)}</p>` : ''}</div><p class="priv">El archivo se lee en este navegador y no se envía a ningún servidor.</p></div>`;
+  document.querySelector('.dz').onclick = e => run(e.target.id === 'w-demo' ? 'demo' : 'open');
 }
 $('#file').onchange = e => { openFile(e.target.files[0]); e.target.value = ''; };
 let dg = 0; addEventListener('dragenter', e => { e.preventDefault(); dg++; document.body.classList.add('drag'); }); addEventListener('dragleave', () => { if (--dg <= 0) { dg = 0; document.body.classList.remove('drag'); } }); addEventListener('dragover', e => e.preventDefault()); addEventListener('drop', e => { e.preventDefault(); dg = 0; document.body.classList.remove('drag'); openFile(e.dataTransfer.files[0]); });
@@ -690,6 +691,7 @@ function tipOn(b) {
 }
 document.addEventListener('pointerover', e => { if (e.pointerType !== 'mouse') return; const b = e.target.closest('[data-tip]'), was = !$('#tip').hidden; tipOff(); if (b) tipT = setTimeout(tipOn, was ? 60 : 450, b); });
 document.addEventListener('focusin', e => { tipOff(); const b = e.target.closest('[data-tip]'); if (b && b.matches(':focus-visible')) tipOn(b); }); document.addEventListener('focusout', tipOff); document.addEventListener('pointerdown', tipOff, true); document.addEventListener('keydown', tipOff, true);
+if (matchMedia('(hover:none)').matches) $('#file').removeAttribute('accept'); /* los selectores de celular bloquean .std por no conocer la extensión */
 if (narrow()) nP = 1; theme(); readC(); syncTools(); menus(); side();
 const hot = window.claude && window.claude.hot; if (hot && hot.snapshot) hot.snapshot(() => M ? { t: fileText.length < 2e6 ? fileText : '', name: fileName, sel: KIND.map(k => { const a = []; sel[k].forEach((v, i) => v && a.push(i)); return a; }), u: UN.indexOf(U), cs, O } : {});
 const start = d => { d = d || {}; if (d.O) Object.assign(O, d.O); if (d.t) loadText(d.t, d.name); else welcome(); if (d.sel && M) { KIND.forEach((k, j) => d.sel[j].forEach(i => { if (i < sel[k].length) sel[k][i] = 1; })); if (UN[d.u]) { U = UN[d.u]; $('#units').value = d.u; } cs = d.cs || ''; $('#case').value = cs; panes.forEach(p => p.head()); afterSel(); } syncTools(); };
