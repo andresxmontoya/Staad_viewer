@@ -4,7 +4,7 @@ Visor de modelos estructurales de STAAD.Pro (`.std`) en el navegador, con vistas
 
 ## Uso
 
-Abra `index.html` en un navegador con WebGL y elija un archivo `.std`, o arrástrelo a la ventana. El archivo se lee en el propio navegador y no se envía a ningún servidor.
+Abra `index.html` en un navegador con WebGL y elija un archivo `.std`, o arrástrelo a la ventana. **Ver modelo de ejemplo** abre una nave inventada para probar el visor. El archivo se lee en el propio navegador y no se envía a ningún servidor.
 
 Se necesita conexión a internet, porque three.js 0.147 y las fuentes se cargan desde una CDN.
 
@@ -12,6 +12,11 @@ Se necesita conexión a internet, porque three.js 0.147 y las fuentes se cargan 
 
 - 1, 2 o 4 ventanas en 3D, planta o alzado, con avance plano por plano.
 - Secciones extruidas, rótulos, ejes locales, apoyos y cargas por caso o combinación.
+- **Buscador** (`Ctrl K`): números, rangos, secciones, grupos, casos de carga y comandos.
+- **Cubo de vistas** en 3D: clic en una cara, arista o esquina para orientar el modelo.
+- Explorador con filtro, colores y un ojo para ocultar o mostrar cada sección, grupo o material. Al pasar por un renglón se señalan sus objetos.
+- Al pasar el cursor por el modelo se resalta el objeto que tomaría el clic.
+- Tema claro, oscuro o el del sistema.
 - Selección por clic, ventana, línea de corte, número, grupo, sección o plano.
 - Menú **Cargas** para elegir cada caso o combinación y verlo dibujado en el modelo.
 - Botón de la casa para volver a la vista inicial, sin selección ni cargas.
@@ -27,6 +32,7 @@ El menú de ayuda lista los controles de ratón y teclado.
 | `index.html` | Página |
 | `visor.css` | Estilos |
 | `visor.js` | Ventanas, dibujo y selección |
+| `ejemplo.js` | Modelo de ejemplo |
 | `staad-parser.js` | Lector de `.std`, independiente del visor |
 
 El lector también funciona en Node y devuelve el modelo en metros y kN:
