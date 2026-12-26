@@ -18,6 +18,7 @@ const FLu = (f, l) => { const p = (u, e) => e === 1 ? u : u + (e === 2 ? '²' : 
 const Q_ = (v, f, l, d) => q_(v, f, l, d) + ' ' + FLu(f, l);
 
 /* ---------- Estado ---------- */
+let shot = 0; const dpr = () => shot || devicePixelRatio || 1; /* `shot`: escala al exportar */
 let M = null, ax, N, F, S, sel, hid, prev = null, fileText = '', fileName = '', color = {}, facts = {};
 const KIND = ['n', 'f', 's'], NAME = { n: ['joint', 'joints'], f: ['member', 'members'], s: ['plate', 'plates'] };
 const O = { ext: false, fill: true, shrink: false, nodes: true, sup: true, axes: false, rel: true, ln: false, lf: false, ls: false, lsec: false, loads: true, vals: true, sapY: true, by: 'sec', fr: true, sh: true, persp: false, minus: false };
@@ -36,7 +37,7 @@ const rgb = c => { const k = new THREE.Color(c); return [k.r, k.g, k.b]; };
 function loadText(text, name, keep) {
   let m; try { m = parseStaad(text); } catch (e) { return fail('Could not read the file: ' + e.message); }
   if (!m.nodes.size) return fail('The file has no STAAD joint coordinates (JOINT COORDINATES).');
-  M = m; an = null; RV.on = ''; resBar(); fileText = text; fileName = name; pre = null; rows = []; document.body.classList.remove('empty'); document.title = name + ' · STAAD Viewer';
+  M = m; an = null; ENV.txt = ''; RV.on = ''; resBar(); fileText = text; fileName = name; pre = null; rows = []; document.body.classList.remove('empty'); document.title = name + ' · STAAD Viewer';
   ax = M.zUp ? { n: ['X', 'Y', 'Z'], to: p => p, from: p => p, sg: [1, 1, 1], ix: [0, 1, 2] } : { n: ['X', 'Z', 'Y'], to: p => [p[0], -p[2], p[1]], from: p => [p[0], p[2], -p[1]], sg: [1, -1, 1], ix: [0, 2, 1] };
   N = [...M.nodes].map(([id, p]) => ({ id, p: ax.to(p) })); const ni = new Map(N.map((n, i) => [n.id, i]));
   F = [...M.members].map(([id, m]) => ({ id, a: ni.get(m.a), b: ni.get(m.b), m, sec: M.sections.get(m.sec), mat: M.materials.get(m.mat.toUpperCase()) }));
@@ -50,7 +51,7 @@ function loadText(text, name, keep) {
   lim = [[null, null], [null, null], [null, null]]; M.pl = planes();
   const u = UN.findIndex(u => Math.abs(u[1] / M.unit[0] - 1) < .001 && Math.abs(u[2] / M.unit[1] - 1) < .001); if (!keep) { U = UN[u < 0 ? 1 : u]; $('#units').value = UN.indexOf(U); }
   const mx = N.length ? N[0].p.map((_, k) => [N.reduce((m, n) => Math.min(m, n.p[k]), 1e99), N.reduce((m, n) => Math.max(m, n.p[k]), -1e99)]) : 0; M.box = mx; const szs = [...F.map(f => f.L), ...S.map(s => Math.sqrt(s.A))].sort((a, b) => a - b); M.sz = szs[szs.length >> 2] || 1; M.R = V.len(mx.map(a => a[1] - a[0])) / 2 || 1;
-  cs = ''; $('#case').innerHTML = '<option value="">No loads</option><optgroup label="Load cases">' + M.loads.map(l => `<option value="${esc(l.id)}">${esc(l.id + ' ' + l.title)}</option>`).join('') + '</optgroup>' + (M.combos.length ? '<optgroup label="Combinations">' + M.combos.map(l => `<option value="C${esc(l.id)}">${esc(l.id + ' ' + l.title)}</option>`).join('') + '</optgroup>' : '');
+  cs = ''; $('#case').innerHTML = '<option value="">No loads</option>' + (M.loads.length ? '<option value="E">Envelope</option>' : '') + '<optgroup label="Load cases">' + M.loads.map(l => `<option value="${esc(l.id)}">${esc(l.id + ' ' + l.title)}</option>`).join('') + '</optgroup>' + (M.combos.length ? '<optgroup label="Combinations">' + M.combos.map(l => `<option value="C${esc(l.id)}">${esc(l.id + ' ' + l.title)}</option>`).join('') + '</optgroup>' : '');
   $('#fname').textContent = name; $('#wait').hidden = true; colors(); closeInfo(); layout(true); side(); status(); selBar();
 }
 
@@ -131,7 +132,7 @@ class Pane {
     this.bar.querySelectorAll('button').forEach(x => x.onclick = () => { if (x.dataset.s === 'max') { big = big >= 0 ? -1 : panes.indexOf(this); layout(); } else this.step(+x.dataset.s); });
   }
   step(d) { const k = this.k; if (k < 0) return toast('Activate a plan or elevation view to change planes.'); const l = M.pl[k].list, i = l.indexOf(this.at); this.at = i < 0 ? l[d > 0 ? 0 : l.length - 1] : l[Math.max(0, Math.min(l.length - 1, i + d))]; this.head(); this.build(); draw(); }
-  size() { this.w = this.v.clientWidth; this.h = this.v.clientHeight; const r = devicePixelRatio || 1; this.c.width = this.w * r; this.c.height = this.h * r; }
+  size() { this.w = this.v.clientWidth; this.h = this.v.clientHeight; const r = dpr(); this.c.width = this.w * r; this.c.height = this.h * r; }
   basis() { const a = this.cam.az * Math.PI / 180, e = this.cam.el * Math.PI / 180, ca = Math.cos(a), sa = Math.sin(a), ce = Math.cos(e), se = Math.sin(e); return { d: [ce * ca, ce * sa, se], r: [-sa, ca, 0], u: [-se * ca, -se * sa, ce] }; }
   /* cam.s = metros por píxel en el objetivo */
   camera() {
@@ -161,7 +162,7 @@ class Pane {
     if (only) { sel.n.forEach((v, i) => v && add(i)); sel.f.forEach((v, i) => v && (add(F[i].a), add(F[i].b))); sel.s.forEach((v, i) => v && S[i].n.forEach(add)); }
     else { this.fv.forEach(i => { add(F[i].a); add(F[i].b); }); this.sv.forEach(i => S[i].n.forEach(add)); if (!ok) this.nv.forEach(add); }
     if (!ok) return; const m = k => (b[k * 2] + b[k * 2 + 1]) / 2; this.cam.t = V.add(V.add(V.mul(r, m(0)), u, m(1)), d, m(2));
-    this.cam.s = Math.max((b[1] - b[0]) / Math.max(40, this.w - 90), (b[3] - b[2]) / Math.max(40, this.h - 130), only ? .004 : .0005) * (O.persp && this.k < 0 ? 1.12 : 1); this.fly(c0);
+    this.cam.s = Math.max((b[1] - b[0]) / Math.max(40, this.w - 90), (b[3] - b[2]) / Math.max(40, this.h - 90), only ? .004 : .0005) * (O.persp && this.k < 0 ? 1.12 : 1); this.fly(c0);
   }
   build() { /* objetos visibles y geometría */
     this.hov = null;
@@ -199,28 +200,28 @@ class Pane {
     if (O.nodes && this.nv.length) { const g = new THREE.BufferGeometry(), p = [], c = [], a = rgb(C.ink); this.nv.forEach(i => { p.push(...N[i].p); c.push(...(sel.n[i] ? cs_ : a)); }); g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(c, 3)); this.root.add(new THREE.Points(g, mPts)); }
   }
   over() { /* símbolos y textos en 2D */
-    const x = this.x, r = devicePixelRatio || 1, w = this.w, h = this.h; x.setTransform(r, 0, 0, r, 0, 0); x.clearRect(0, 0, w, h); x.font = '500 12px Inter,sans-serif'; x.textBaseline = 'middle';
+    const x = this.x, r = dpr(), w = this.w, h = this.h; x.setTransform(r, 0, 0, r, 0, 0); x.clearRect(0, 0, w, h); x.font = '500 12px Inter,sans-serif'; x.textBaseline = 'middle';
     const pr = this.pr || (this.pr = []); pr.length = N.length; for (let i = 0; i < N.length; i++) pr[i] = null; const at = i => pr[i] || (pr[i] = this.P(N[i].p)); this.at2 = at;
     const vis = p => p[0] > -20 && p[0] < w + 20 && p[1] > -20 && p[1] < h + 20, occ = new Set();
-    const text = (s, px, py, col, al) => { const tw = x.measureText(s).width; px = al ? px - tw / 2 : px; if (!(px > -tw && px < w && py > 0 && py < h)) return; const a = Math.floor(px / 7), b = Math.floor((px + tw) / 7), c = Math.floor((py - 6) / 7), d = Math.floor((py + 6) / 7); for (let i = a; i <= b; i++) for (let j = c; j <= d; j++) if (occ.has(i * 9973 + j)) return; for (let i = a; i <= b; i++) for (let j = c; j <= d; j++) occ.add(i * 9973 + j); x.lineWidth = 3; x.strokeStyle = C.pane; x.lineJoin = 'round'; x.strokeText(s, px, py); x.fillStyle = col; x.fillText(s, px, py); };
+    const text = (s, px, py, col, al, pad = this.pad) => { const tw = x.measureText(s).width; px = al ? px - tw / 2 : px; if (!(px > -tw && px < w && py > 0 && py < h)) return; const a = Math.floor(px / 7), b = Math.floor((px + tw) / 7), c = Math.floor((py - 6) / 7), d = Math.floor((py + 6) / 7); for (let i = a - pad; i <= b + pad; i++) for (let j = c - (pad >> 1); j <= d + (pad >> 1); j++) if (occ.has(i * 9973 + j)) { this.cut = true; return; } for (let i = a; i <= b; i++) for (let j = c; j <= d; j++) occ.add(i * 9973 + j); x.lineWidth = 3; x.strokeStyle = C.pane; x.lineJoin = 'round'; x.strokeText(s, px, py); x.fillStyle = col; x.fillText(s, px, py); };
     if (O.sup) { x.strokeStyle = C.sup; x.fillStyle = C.pane; x.lineWidth = 1.4; const m = Math.min(1, Math.max(.3, this.gap / 26)); x.globalAlpha = m < .6 ? .55 : 1; x.beginPath();
       this.nv.forEach(i => { const s = M.supports.get(N[i].id); if (!s) return; const p = at(i); if (!vis(p)) return; const [a, b] = p; const vz = !s.free.includes(M.zUp ? 'FZ' : 'FY');
         if (s.type === 'Fixed') { x.rect(a - 5, b, 10, 7); } else if (s.type === 'Spring' || s.type === 'Elastic') { if (this.k === 2) x.rect(a - 3 * m, b - 3 * m, 6 * m, 6 * m); else { x.moveTo(a, b); for (let q = 1; q <= 5; q++) x.lineTo(a + (3 + q * 2.4) * m, b + (q % 2 ? -3.5 : 3.5) * m); x.lineTo(a + 18 * m, b); if (vz) { x.moveTo(a, b + .01); x.lineTo(a - 6, b + 10); x.lineTo(a + 6, b + 10); x.lineTo(a, b); } } } else { x.moveTo(a, b); x.lineTo(a - 6, b + 10); x.lineTo(a + 6, b + 10); x.closePath(); if (s.type === 'Partial') { x.moveTo(a - 6, b + 13); x.lineTo(a + 6, b + 13); } } }); x.stroke(); x.globalAlpha = 1; }
     if (O.rel) { x.strokeStyle = C.ink; x.fillStyle = C.pane; x.lineWidth = 1.3; this.fv.forEach(i => { const q = F[i].m.rel; if (!q) return; const a = at(F[i].a), b = at(F[i].b), l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1, t = Math.min(.4, 10 / l); [['START', t], ['END', 1 - t]].forEach(([e, t]) => { if (q[e] || q.BOTH) { x.beginPath(); x.arc(a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, 3.4, 0, 7); x.fill(); x.stroke(); } }); }); }
     const xs = Math.max(1.6, Math.min(5, this.gap * .28)); x.strokeStyle = C.sel; x.lineWidth = xs < 3 ? 1.2 : 2; x.beginPath(); this.nv.forEach(i => { if (sel.n[i]) { const p = at(i); if (vis(p)) { x.moveTo(p[0] - xs, p[1] - xs); x.lineTo(p[0] + xs, p[1] + xs); x.moveTo(p[0] + xs, p[1] - xs); x.lineTo(p[0] - xs, p[1] + xs); } } }); x.stroke();
-    this.tags = null; if (RV.on) this.note(x, [RNAME[RV.on] || `${CMP[RV.on][0]}${CMP[RV.on][0].endsWith(RV.on) ? '' : ', ' + RV.on}`, ...(cs ? [(curCase().combo ? 'Combination ' : 'Case ') + curCase().id + ' ' + curCase().title] : []), ...drawRes(this, x, at, vis, text)], C.ink); else if (O.loads && cs) this.loads(x, at, vis, text);
+    /* Los valores principales guardan distancia entre sí; el resto aparece al acercarse */
+    this.tags = null; this.cut = false; this.pad = RV.on ? (RV.vals === 'main' ? this.k < 0 ? 6 : 3 : 0) : this.k < 0 ? 3 : 0;
+    if (RV.on) { const l = drawRes(this, x, at, vis, text); strip = [`<b>${resName(RV.on)}</b>`, ...(cs ? [esc(caseName())] : []), ...l]; } else if (O.loads && cs) strip = this.loads(x, at, vis, text);
+    if (this.cut && this.pad && strip) stripCut = true; this.pad = 0;
     if (O.axes) this.fv.forEach(i => { const f = F[i], c = this.P(f.c); if (!vis(c)) return; axes(f).forEach((d, j) => arrow(x, c, dirPx(this, f.c, d, 24), ['#e0342a', '#12a150', '#2f6bff'][j], 5)); });
     if (O.lf || O.lsec) this.fv.forEach(i => { const f = F[i], c = this.P(f.c); if (vis(c)) text([O.lf && f.id, O.lsec && (f.m.sec || 'no section')].filter(Boolean).join('  '), c[0], c[1] - 9, color[catF(f)], 1); });
     if (O.ln) this.nv.forEach(i => { const p = at(i); if (vis(p)) text(String(N[i].id), p[0] + 6, p[1] - 8, C.ink); });
     if (O.ls || (O.lsec && this.sv.length)) this.sv.forEach(i => { const c = this.P(S[i].c); if (vis(c)) text([O.ls && S[i].id, O.lsec && S[i].sec].filter(Boolean).join('  '), c[0], c[1], C.dim, 1); });
     if (pre) { const on = this.on2 && this.on2.pre === pre && this.on2.fv === this.fv ? this.on2 : (this.on2 = { pre, fv: this.fv, n: new Set(this.nv), f: new Set(this.fv), s: new Set(this.sv) }); KIND.forEach(q => (pre[q] || []).forEach(i => on[q].has(i) && this.glow(x, at, q, i))); }
-    if (this.hov) this.hint(x, at);
-    this.cube(x, r);
+    if (this.hov && !shot) this.hint(x, at);
+    if (!shot) this.cube(x, r);
     const B = this.B, o = [48, h - 48]; [0, 1, 2].forEach(k => { const e = [0, 0, 0]; e[k] = ax.sg[k]; const d = [V.dot(e, B.r) * 24, -V.dot(e, B.u) * 24]; if (Math.hypot(...d) < 3) return; arrow(x, o, d, C.ink, 5); x.fillStyle = C.ink; x.textAlign = 'center'; x.fillText(ax.n[k], o[0] + d[0] * 1.42, o[1] + d[1] * 1.42); x.textAlign = 'left'; });
     if (this.rb) { const [a, b, c, d] = this.rb, win = c >= a || this.rbT === 'zoom'; x.strokeStyle = C.act; x.lineWidth = 1.4; x.setLineDash(win ? [] : [6, 4]); if (this.rbT === 'cut') { x.beginPath(); x.moveTo(a, b); x.lineTo(c, d); x.stroke(); } else { x.globalAlpha = .1; x.fillStyle = C.act; x.fillRect(a, b, c - a, d - b); x.globalAlpha = 1; x.strokeRect(a, b, c - a, d - b); } x.setLineDash([]); }
-  }
-  note(x, l, col) { /* renglones de la esquina: título y datos de lo dibujado */
-    const wd = this.w - (this.k < 0 ? 120 : 20); l.filter(Boolean).slice(0, 7).forEach((s, i) => { x.font = `${i ? 500 : 600} 12px Inter,sans-serif`; const tw = Math.min(wd, x.measureText(s).width); x.globalAlpha = .85; x.fillStyle = C.pane; x.fillRect(6, 7 + i * 17, tw + 10, 18); x.globalAlpha = 1; x.fillStyle = col; x.fillText(s, 11, 17 + i * 17, wd); }); x.font = '500 12px Inter,sans-serif';
   }
   glow(x, at, k, i) { /* contorno del objeto señalado */
     x.strokeStyle = x.fillStyle = C.act; x.lineCap = x.lineJoin = 'round';
@@ -282,7 +283,7 @@ class Pane {
       else if (i.k === 'temp') i.ids.forEach(id => { const a = M.ix.f.get(id), b = M.ix.s.get(id), s = `ΔT ${i.v.map(q => nf(q * k)).join(' / ')}`; let c = a !== undefined && on.f.has(a) ? F[a].c : b !== undefined && on.s.has(b) ? S[b].c : null; if (c) { c = this.P(c); if (vis(c)) text(s, c[0], c[1] + 9, C.load, 1); } });
       else if (i.k === 'self') notes.push(`Self weight ${i.dir} × ${nf(i.f * k)}`); else if (i.k === 'text') notes.push((k !== 1 ? nf(k) + ' × ' : '') + i.raw);
     });
-    const c = curCase(); this.note(x, [(c.combo ? 'Combination ' : 'Case ') + c.id + ' ' + c.title, mF || mW || mP || mM ? `Values in ${U[3]}, ${U[4]}` : '', ...notes], C.load);
+    return [`<b>${esc(caseName())}</b>`, mF || mW || mP || mM ? `Values in ${U[3]}, ${U[4]}` : '', ...notes.map(esc)].filter(Boolean);
   }
 }
 function edgeCount() { const m = new Map(); S.forEach(s => s.n.forEach((a, j) => { const b = s.n[(j + 1) % s.n.length], k = a < b ? a * 1e7 + b : b * 1e7 + a; m.set(k, (m.get(k) || 0) + 1); })); return M.ec = m; }
@@ -292,16 +293,17 @@ function arrow(x, a, d, col, s) { const l = Math.hypot(...d); if (l < 2) return;
 const LK = { self: 'Self weight', joint: 'On joints', member: 'On members', plate: 'On plates', temp: 'Temperature' };
 const loadKinds = l => [...new Set(l.items.map(i => LK[i.k] || (/^SPECTRUM/i.test(i.raw) ? 'Spectrum' : 'Other')))].join(', ') || 'Empty';
 function setCase(v) {
+  if (v === 'E' && !RV.on) { cs = v; return showRes('M3'); }
   cs = v; if (RV.on) { if (!v) return showRes(''); $('#case').value = v; if (tab === 'vis') pVis(); return showRes(RV.on); } O.loads = true; $('#case').value = v; if (tab === 'vis') pVis(); draw();
   $('#toast').classList.remove('on');
-  if (v && !caseItems().some(({ i }) => /^(joint|member|plate|temp)$/.test(i.k))) toast('This case has no loads on joints, members or plates. Its contents are listed in the corner of the view.');
+  if (v && !caseItems().some(({ i }) => /^(joint|member|plate|temp)$/.test(i.k))) toast('This case has no loads on joints, members or plates. Its contents are listed above the views.');
 }
-function stepCase(d) { const s = $('#case'), n = s.options.length; let i = (s.selectedIndex + d + n) % n; if (RV.on && !s.options[i].value) i = (i + d + n) % n; setCase(s.options[i].value); }
+function stepCase(d) { const s = $('#case'), n = s.options.length; let i = (s.selectedIndex + d + n) % n; while (s.options[i].value === 'E' || (RV.on && !s.options[i].value)) i = (i + d + n) % n; setCase(s.options[i].value); }
 function loadMenu() {
   if (!M) return [['open', 'Open a .std file first…']]; if (!M.loads.length && !M.combos.length) return [['', 'The model has no load cases']];
   const on = O.loads ? cs : '', c = on && curCase();
   return [['lc_', 'No loads', , 2, !on], 0, ...M.loads.map(l => ['lc_' + l.id, l.id + ' ' + l.title, loadKinds(l), 2, on === l.id]),
-    ...(M.combos.length ? [0, ['lcomb', c && c.combo ? `Combination ${c.id} ${c.title}…` : 'Combination…', fi(M.combos.length), 2, !!(c && c.combo)]] : []),
+    ...(M.combos.length ? [0, ['lcomb', c && c.combo && !c.env ? `Combination ${c.id} ${c.title}…` : 'Combination…', fi(M.combos.length), 2, !!(c && c.combo && !c.env)]] : []),
     0, ['lnext', 'Next case', '.'], ['lprev', 'Previous case', ','], 0, ['vals', 'Show values', , 1]];
 }
 function dlgCombos() {
@@ -313,16 +315,27 @@ function dlgCombos() {
   d.querySelector('form').onsubmit = e => { e.preventDefault(); const b = $('#cl [data-c]'); if (b) pick(b.dataset.c); };
   list(); d.showModal(); $('#cq').focus();
 }
-const curCase = () => cs[0] === 'C' ? M.combos.find(c => 'C' + c.id === cs) : M.loads.find(l => l.id === cs);
-function caseItems() { const c = curCase(); if (!c) return []; const out = [], add = (c, k, d) => { if (d > 6) return; if (!c.combo) c.items.forEach(i => out.push({ i, k })); else c.items.forEach(([id, f]) => { const l = M.loads.find(l => l.id === id) || M.combos.find(l => l.id === id); if (l) add(l, k * f, d + 1); }); }; add(c, 1, 0); return out; }
+const curCase = () => caseBy(cs), caseBy = v => v === 'E' ? { env: true, combo: true, id: '', title: '', items: [] } : v[0] === 'C' ? M.combos.find(c => 'C' + c.id === v) : M.loads.find(l => l.id === v);
+function caseItems(v = cs) { const c = caseBy(v); if (!c) return []; const out = [], add = (c, k, d) => { if (d > 6) return; if (!c.combo) c.items.forEach(i => out.push({ i, k })); else c.items.forEach(([id, f]) => { const l = M.loads.find(l => l.id === id) || M.combos.find(l => l.id === id); if (l) add(l, k * f, d + 1); }); }; add(c, 1, 0); return out; }
+
+/* Franja sobre las ventanas: qué se está viendo. Va fuera del dibujo para no taparlo. */
+let strip = null, stripCut = false;
+function showStrip() {
+  const n = $('#info'), h = strip ? strip.map(t => `<span>${t}</span>`).join('') + (stripCut ? '<span class="tip">Zoom in to see more values</span>' : '') : ''; if (n.h === h) return; n.h = h; n.innerHTML = h; n.hidden = !h;
+}
+$('#info').onclick = e => { const b = e.target.closest('[data-f]'); if (b) goTo('f', +b.dataset.f); };
+const caseName = (c = curCase()) => c.env ? envName() : (c.combo ? 'Combination ' : 'Case ') + c.id + ' ' + c.title;
+const resName = k => RNAME[k] || `${CMP[k][0]}${CMP[k][0].endsWith(k) ? '' : ', ' + k}`;
+const mLink = i => `<button type="button" data-f="${i}" data-tip="Select and zoom">member ${F[i].id}</button>`;
 
 let raf = 0; const draw = () => { if (!raf) raf = requestAnimationFrame(() => { raf = 0; render(); }); };
 function render() {
-  if (!M) return; const st = $('#stage'), w = st.clientWidth, h = st.clientHeight, r = devicePixelRatio || 1, bx = st.getBoundingClientRect();
+  if (!M) return; strip = null; stripCut = false; const st = $('#stage'), w = st.clientWidth, h = st.clientHeight, r = dpr(), bx = st.getBoundingClientRect();
   if (R) { if (R.w !== w || R.h !== h || R.r !== r) { R.setPixelRatio(r); R.setSize(w, h, false); R.w = w; R.h = h; R.r = r; } }
   panes.forEach((p, i) => { if (big >= 0 && big !== i || i >= nP) return; if (p.w !== p.v.clientWidth || p.h !== p.v.clientHeight || p.c.width !== Math.floor(p.w * r)) p.size(); if (!p.w || !p.h) return; p.tick(); const c = p.camera();
     if (R) { const b = p.v.getBoundingClientRect(), y = h - (b.bottom - bx.top); R.setViewport(b.left - bx.left, y, p.w, p.h); R.setScissor(b.left - bx.left, y, p.w, p.h); R.setClearColor(new THREE.Color(C.pane), 1); R.clear(); fat.uniforms.vp.value.set(p.w, p.h); mPts.size = Math.max(1.2, Math.min(4.5, p.gap * .22)); R.render(p.scene, c); }
     p.over(); });
+  if (!shot) showStrip();
 }
 const rebuild = () => { hid.any = KIND.some(k => hid[k].includes(1)); panes.slice(0, nP).forEach(p => p.build()); hidUI(); draw(); };
 function hidUI() { /* aviso y botón mientras haya objetos ocultos */
@@ -497,7 +510,7 @@ function pExp() {
   }
   $('#o-by').value = O.by;
   const bx = M.box.map((b, k) => `${ax.n[k]} ${nf((b[1] - b[0]) / U[2], 2)}`).join(' × ');
-  $('#x-head').innerHTML = `<h2>${esc(M.info['JOB NAME'] || M.title || fileName)}</h2><div class="facts"><div><b>${fi(N.length)}</b>joints</div><div><b>${fi(F.length)}</b>members</div><div><b>${fi(S.length)}</b>plates</div></div><p>${bx} ${U[4]}, vertical axis ${M.zUp ? 'Z' : 'Y'}.<br>${fi(M.loads.length)} ${M.loads.length === 1 ? 'case' : 'cases'} and ${fi(M.combos.length)} ${M.combos.length === 1 ? 'combination' : 'combinations'}.</p>`;
+  $('#x-head').innerHTML = `<h2>${esc(modelName())}</h2><div class="facts"><div><b>${fi(N.length)}</b>joints</div><div><b>${fi(F.length)}</b>members</div><div><b>${fi(S.length)}</b>plates</div></div><p>${bx} ${U[4]}, vertical axis ${M.zUp ? 'Z' : 'Y'}.<br>${fi(M.loads.length)} ${M.loads.length === 1 ? 'case' : 'cases'} and ${fi(M.combos.length)} ${M.combos.length === 1 ? 'combination' : 'combinations'}.</p>`;
   xList();
 }
 function xList() {
@@ -547,7 +560,7 @@ function opt(k, v) { O[k] = v === undefined ? !O[k] : v; if (tab === 'vis') { pV
 /* Componentes: [nombre, sigla, exponente de longitud, eje local del dibujo (1 = 2, 2 = 3), lado positivo].
    Los momentos se dibujan del lado de tracción. */
 const CMP = { P: ['Axial force', 'P', 0, 1, 1], V2: ['Shear 2-2', 'V2', 0, 1, 1], V3: ['Shear 3-3', 'V3', 0, 2, 1], T: ['Torsion', 'T', 1, 1, 1], M2: ['Moment 2-2', 'M2', 1, 2, -1], M3: ['Moment 3-3', 'M3', 1, 1, -1] };
-const RV = { on: '', fill: true, vals: true, k: 1, react: 'arrow' }; /* qué se muestra: '', def, reac o un componente */
+const RV = { on: '', fill: true, vals: 'main', k: 1, react: 'arrow' }; /* qué se muestra: '', def, reac o un componente */
 const RNAME = { def: 'Deformed shape', reac: 'Reactions' };
 let an = null; /* análisis del modelo abierto y resultados por caso */
 const fz = (v, l) => { const a = v / U[1] / U[2] ** l; return Math.abs(a) < .005 ? '0' : nf(Math.abs(a) < 1 ? Math.round(a * 100 + Math.sign(a) * 1e-6) / 100 : a, 2); };
@@ -576,10 +589,10 @@ function anModel() {
 }
 const mdirL = (f, d) => /^(G|P)/.test(d) ? gdir(d.slice(-1)) : axes(f, true)['XYZ'.indexOf(d.slice(-1))];
 /* Cargas del caso o combinación activa, ya factorizadas */
-function anLoads(notes) {
-  const c = curCase(), nodal = [], fr = new Map(), sh = new Map(), tot = [0, 0, 0], sum = v => v.forEach((x, k) => tot[k] += x); if (c.combo && c.how) throw new Error(`The combination is of type ${c.how} and is not a linear sum.`);
+function anLoads(notes, id = cs) {
+  const c = caseBy(id), nodal = [], fr = new Map(), sh = new Map(), tot = [0, 0, 0], sum = v => v.forEach((x, k) => tot[k] += x); if (c.combo && c.how) throw new Error(`The combination is of type ${c.how} and is not a linear sum.`);
   const gf = i => { let o = fr.get(i); if (!o) fr.set(i, o = { dist: [], pt: [], dT: 0 }); return o; }, gs = i => { let o = sh.get(i); if (!o) sh.set(i, o = { q: [0, 0, 0], dT: 0 }); return o; }, loc = (A, v) => A.map(a => V.dot(a, v)), ax_ = new Map(), Ax = i => { if (!ax_.has(i)) ax_.set(i, axes(F[i])); return ax_.get(i); };
-  for (const { i, k } of caseItems()) {
+  for (const { i, k } of caseItems(id)) {
     if (i.k === 'self') { const d = V.mul(gdir(i.dir), i.f * k); F.forEach((f, n) => { const w = V.mul(d, weight('f', n) / f.L), q = loc(Ax(n), w); gf(n).dist.push({ a: 0, b: f.L, q0: q, q1: q }); sum(V.mul(w, f.L)); }); S.forEach((s, n) => { const w = V.mul(d, weight('s', n) / s.A), o = gs(n); o.q = V.add(o.q, w); sum(V.mul(w, s.A)); }); if (F.some((_, n) => !weight('f', n)) || S.some((_, n) => !weight('s', n))) notes.add('Some materials have no unit weight: their self weight is taken as zero.'); }
     else if (i.k === 'joint') i.ids.forEach(id => { const n = M.ix.n.get(id); if (n === undefined) return; const v = [0, 0, 0, 0, 0, 0]; for (const d in i.f) gdir(d[1]).forEach((e, j) => v[j + (d[0] === 'M' ? 3 : 0)] += e * i.f[d] * k); nodal.push([n, v]); sum(v.slice(0, 3)); });
     else if (i.k === 'member') i.ids.forEach(id => {
@@ -595,10 +608,12 @@ function anLoads(notes) {
   }
   return { nodal, frame: fr, shell: sh, tot };
 }
+function anGet() {
+  if (an && an.sapY !== O.sapY) an = null; if (!an) { try { an = anModel(); } catch (e) { an = { sapY: O.sapY, err: e.message, by: new Map() }; } } return an;
+}
 /* Resultado del caso activo: { err } o { r, ld, st, mx }. Se calcula una vez por caso. */
 function anRes() {
-  if (!cs || !M) return null; if (an && an.sapY !== O.sapY) an = null;
-  if (!an) { try { an = anModel(); } catch (e) { an = { sapY: O.sapY, err: e.message, by: new Map() }; } } if (an.err) return { err: an.err };
+  if (!cs || !M) return null; if (cs === 'E') return envRes(); if (anGet().err) return { err: an.err };
   let q = an.by.get(cs); if (q) return q;
   try {
     const notes = new Set(an.notes), ld = anLoads(notes), r = an.an.solve(ld); if (!(r.error < 1e-5)) throw new Error(`The structure is unstable near joint ${N[r.lost] ? N[r.lost].id : '?'}: check supports and releases.`);
@@ -623,39 +638,47 @@ const sFac = () => .075 * M.R * RV.k;
 
 /* Dibujo sobre la ventana */
 function drawRes(p, x, at, vis, text) {
-  const q = anRes(), rn = []; if (!q) return ['Choose a load case or combination']; if (q.err) return ['No results. ' + q.err];
+  const q = anRes(); if (!q) return ['Choose a load case or combination']; if (q.wait) { if (!an || !an.job) envStart(() => { resBar(); draw(); }); return [q.wait]; } if (q.err) return ['No results. ' + esc(q.err)];
+  const left = q.env && q.skip.length ? [`<em>${fi(q.skip.length)} of ${fi(q.all)} left out</em>`] : [];
   const c = RV.on;
   if (c === 'def') {
     const k = q.um ? sFac() / q.um : 0, ln = (a) => a.forEach((g, j) => j ? x.lineTo(g[0], g[1]) : x.moveTo(g[0], g[1])); x.strokeStyle = C.act; x.lineWidth = 1; x.globalAlpha = .6; x.beginPath(); const nd = i => p.P(V.add(N[i].p, [q.r.u[i * 6], q.r.u[i * 6 + 1], q.r.u[i * 6 + 2]], k));
     p.sv.forEach(i => { const g = S[i].n.map(nd); ln([...g, g[0]]); }); x.stroke(); x.globalAlpha = 1; x.lineWidth = 2; x.beginPath();
     p.fv.forEach(i => { const f = F[i], a = N[f.a].p, d = V.sub(N[f.b].p, a); ln(deflect(q, i).map(v => p.P(V.add(V.add(a, d, v.s / f.L), v.g, k)))); }); x.stroke();
     if (RV.vals && (q.uf < 0 ? p.nv.includes(q.un) : p.fv.includes(q.uf))) { const f = F[q.uf], g = f ? p.P(V.add(V.add(N[f.a].p, V.sub(N[f.b].p, N[f.a].p), q.us / f.L), deflect(q, q.uf).find(v => v.s === q.us).g, k)) : nd(q.un); text(dz(q.um), g[0] + 8, g[1] - 8, C.act); }
-    return [`Maximum displacement: ${dz(q.um)} ${q.uf < 0 ? 'at joint ' + N[q.un].id : `in member ${F[q.uf].id}, at ${L_(q.us, 2)}`}`, `Drawn ${nf(k, k < 10 ? 1 : 0)} times larger`];
+    return [`Maximum displacement: ${dz(q.um)} ${q.uf < 0 ? 'at joint ' + N[q.un].id : `in ${mLink(q.uf)}, at ${L_(q.us, 2)}`}`, `Drawn ${nf(k, k < 10 ? 1 : 0)} times larger`];
   }
-  if (c === 'reac') { reactDraw(p, x, at, vis, text, q); return [`Reactions in ${uz(0)} and ${uz(1)}, global axes`]; }
-  const [, sg, le, ej, sd] = CMP[c], mx = q.mx[c], ref = Math.max(mx.hi, -mx.lo); if (ref < 1e-6) return ['All values are zero'];
+  if (c === 'reac') { reactDraw(p, x, at, vis, text, q); return [`In ${uz(0)} and ${uz(1)}, global axes`, ...left]; }
+  const [, , le, ej, sd] = CMP[c], ev = q.env && q.comp(c), mx = ev ? ev.mx : q.mx[c], ref = Math.max(mx.hi, -mx.lo); if (ref < 1e-6) return ['All values are zero', ...left];
   const k = sFac() / ref * sd, pos = new Path2D(), neg = new Path2D(), li = new Path2D(), lb = [];
   p.fv.forEach(i => {
-    const f = F[i], a = N[f.a].p, d = V.mul(V.sub(N[f.b].p, a), 1 / f.L), n = an.an.frames[i].f.ax[ej], st = q.st[i]; let top = 0; st.forEach(s => { top = Math.max(top, Math.abs(s[c])); }); if (top < ref * 1e-4) return;
-    const B = [], T = []; st.forEach(s => { const b = V.add(a, d, s.s); B.push(p.P(b)); T.push(p.P(V.add(b, n, s[c] * k))); }); if (B.some(v => isNaN(v[0])) || !B.some(vis) && !T.some(vis)) return;
-    li.moveTo(B[0][0], B[0][1]); T.forEach(t => li.lineTo(t[0], t[1])); li.lineTo(B[B.length - 1][0], B[B.length - 1][1]);
-    for (let j = 1; j < st.length; j++) {
-      const u = st[j - 1][c], v = st[j][c], quad = (P, a, b, e, f) => { /* mismo sentido de giro, para que dos diagramas que se cruzan no se anulen */ if ((f[0] - a[0]) * (e[1] - b[1]) - (f[1] - a[1]) * (e[0] - b[0]) < 0) [a, b, e, f] = [b, a, f, e]; P.moveTo(a[0], a[1]); P.lineTo(b[0], b[1]); P.lineTo(f[0], f[1]); P.lineTo(e[0], e[1]); P.closePath(); };
-      if (u * v < 0) { const t = u / (u - v), m = [0, 1].map(z => B[j - 1][z] + (B[j][z] - B[j - 1][z]) * t); quad(u > 0 ? pos : neg, B[j - 1], m, T[j - 1], m); quad(v > 0 ? pos : neg, m, B[j], m, T[j]); } else if (u || v) quad(u + v > 0 ? pos : neg, B[j - 1], B[j], T[j - 1], T[j]);
-      if (!RV.fill) { li.moveTo(B[j][0], B[j][1]); li.lineTo(T[j][0], T[j][1]); }
-    }
-    const eB = B[B.length - 1]; let ex = eB[1] - B[0][1], ey = B[0][0] - eB[0]; if (ey > 0) { ex = -ex; ey = -ey; } const el = Math.hypot(ex, ey) || 1; /* normal a la barra en pantalla, para diagramas vistos de canto */
-    let m = 0; st.forEach((s, j) => { if (Math.abs(s[c]) > Math.abs(st[m][c]) * (1 + 1e-9)) m = j; }); [...new Set([m, 0, st.length - 1])].forEach((j, r) => { const v = st[j][c]; if (Math.abs(v) > ref * .02 && (!r || Math.abs(v - st[m][c]) > ref * .02)) lb.push([Math.abs(v) - (r ? ref : 0), v, T[j], B[j], ex / el, ey / el]); });
+    const f = F[i], a = N[f.a].p, d = V.mul(V.sub(N[f.b].p, a), 1 / f.L), n = an.an.frames[i].f.ax[ej];
+    (ev ? [ev.hi, ev.lo].map(v => span(i, v)) : [q.st[i].map(s => ({ s: s.s, v: s[c] }))]).forEach((st, w) => {
+      let top = 0; st.forEach(s => { top = Math.max(top, Math.abs(s.v)); }); if (top < ref * 1e-4) return;
+      const B = [], T = []; st.forEach(s => { const b = V.add(a, d, s.s); B.push(p.P(b)); T.push(p.P(V.add(b, n, s.v * k))); }); if (B.some(v => isNaN(v[0])) || !B.some(vis) && !T.some(vis)) return;
+      li.moveTo(B[0][0], B[0][1]); T.forEach(t => li.lineTo(t[0], t[1])); li.lineTo(B[B.length - 1][0], B[B.length - 1][1]);
+      /* Un polígono por tramo de igual signo, con el mismo sentido de giro para que dos diagramas que se cruzan no se anulen */
+      let run = null; const close = () => { if (run && run.t.length > 1) { const g = [...run.t, ...run.b.reverse()]; let A = 0; g.forEach((p, n) => { const q = g[(n + 1) % g.length]; A += p[0] * q[1] - p[1] * q[0]; }); if (A < 0) g.reverse(); const P = run.s > 0 ? pos : neg; g.forEach((p, n) => n ? P.lineTo(p[0], p[1]) : P.moveTo(p[0], p[1])); } run = null; };
+      const push = (s, b, t) => { if (!run) run = { s, b: [], t: [] }; run.b.push(b); run.t.push(t); };
+      if (RV.fill) { for (let j = 0; j < st.length; j++) { const v = st[j].v, g = Math.sign(v); if (run && g && run.s && g !== run.s) { const u = st[j - 1].v, t = u / (u - v), m = [0, 1].map(z => B[j - 1][z] + (B[j][z] - B[j - 1][z]) * t); push(0, m, m); close(); push(g, m, m); } if (run && !run.s) run.s = g; push(g, B[j], T[j]); if (!g && run.s) { close(); push(0, B[j], T[j]); } } close(); }
+      else for (let j = 1; j < st.length; j++) { li.moveTo(B[j][0], B[j][1]); li.lineTo(T[j][0], T[j][1]); }
+      const eB = B[B.length - 1], len = Math.hypot(eB[0] - B[0][0], eB[1] - B[0][1]); let ex = eB[1] - B[0][1], ey = B[0][0] - eB[0]; if (ey > 0) { ex = -ex; ey = -ey; } const el = len || 1; /* normal a la barra en pantalla, para diagramas vistos de canto */
+      const gt = (a, b) => ev ? (w ? a < b - 1e-9 * ref : a > b + 1e-9 * ref) : Math.abs(a) > Math.abs(b) * (1 + 1e-9), main = RV.vals === 'main', min = main ? .04 : .02; /* de cerca, también los extremos de la barra */
+      let m = 0; st.forEach((s, j) => { if (gt(s.v, st[m].v)) m = j; }); (main && len < 170 ? [m] : [...new Set([m, 0, st.length - 1])]).forEach((j, r) => { const v = st[j].v; if (Math.abs(v) > ref * min && (!r || Math.abs(v - st[m].v) > ref * min)) lb.push([Math.abs(v) - (r ? ref : 0), v, T[j], B[j], ex / el, ey / el]); });
+    });
   });
-  x.globalAlpha = RV.fill ? .5 : .0001; x.fillStyle = C.pos; x.fill(pos); x.fillStyle = C.neg; x.fill(neg); x.globalAlpha = 1; x.lineWidth = 1.1; x.strokeStyle = C.ink; if (RV.fill) { x.globalAlpha = .55; x.stroke(li); x.globalAlpha = 1; } else { x.strokeStyle = C.act; x.stroke(li); }
+  if (RV.fill) { x.globalAlpha = .5; x.fillStyle = C.pos; x.fill(pos); x.fillStyle = C.neg; x.fill(neg); x.globalAlpha = 1; } x.lineWidth = 1.1; x.strokeStyle = C.ink; if (RV.fill) { x.globalAlpha = .55; x.stroke(li); x.globalAlpha = 1; } else { x.strokeStyle = C.act; x.stroke(li); }
   if (RV.vals) lb.sort((a, b) => b[0] - a[0]).slice(0, 600).forEach(([, v, t, b, nx, ny]) => { let dx = t[0] - b[0], dy = t[1] - b[1], w = Math.hypot(dx, dy); if (w < 3) [dx, dy, w] = [nx, ny, 1]; text(fz(v, le), t[0] + dx / w * 20, t[1] + dy / w * 11, v > 0 ? C.pos : C.neg, 1); });
-  return [`${sg} in ${uz(le)}`, `Maximum ${fz(mx.hi, le)}${mx.ih === undefined ? '' : ` in member ${F[mx.ih].id}`}, minimum ${fz(mx.lo, le)}${mx.il === undefined ? '' : ` in member ${F[mx.il].id}`}`];
+  const ext = (t, v, i, k) => `${t} ${fz(v, le)}${i === undefined ? '' : ` in ${mLink(i)}${ev ? ', ' + q.list[k].name : ''}`}`;
+  return [`In ${uz(le)}`, ext('Maximum', mx.hi, mx.ih, mx.kh), ext('Minimum', mx.lo, mx.il, mx.kl), ...left];
 }
 /* Reacción de un nudo en ejes globales de STAAD */
 const reacOf = (q, i) => { const a = q.r.react, o = i * 6; return [...ax.from([a[o], a[o + 1], a[o + 2]]), ...ax.from([a[o + 3], a[o + 4], a[o + 5]])]; };
 const RL = ['FX', 'FY', 'FZ', 'MX', 'MY', 'MZ'];
 const supNodes = () => [...M.supports.keys()].map(id => M.ix.n.get(id)).filter(i => i !== undefined);
 function reactDraw(p, x, at, vis, text, q) {
+  if (q.env) { const on = new Set(p.nv), e = q.react(), sup = supNodes(), up = M.zUp ? 2 : 1, top = [0, 1].map(m => Math.max(...sup.map((_, n) => Math.max(...[0, 1, 2].map(j => Math.max(e.hi[n * 6 + m * 3 + j], -e.lo[n * 6 + m * 3 + j]))))));
+    return sup.map((i, n) => [i, n]).sort((a, b) => e.hi[b[1] * 6 + up] - e.hi[a[1] * 6 + up]).forEach(([i, n]) => { const c = at(i); if (on.has(i) && vis(c)) tagBox(p, x, c, RL.map((t, j) => { const h = e.hi[n * 6 + j], l = e.lo[n * 6 + j]; return Math.max(h, -l) > Math.max(1e-6, top[+(j > 2)] * 1e-4) ? `${t}  ${fz(l, +(j > 2))} to ${fz(h, +(j > 2))}` : ''; }).filter(Boolean)); }); }
   const on = new Set(p.nv), l = supNodes().map(i => [i, reacOf(q, i)]); let mF = 0, mM = 0; l.forEach(([, r]) => r.forEach((v, j) => { if (j < 3) mF = Math.max(mF, Math.abs(v)); else mM = Math.max(mM, Math.abs(v)); }));
   l.sort((a, b) => Math.hypot(...b[1].slice(0, 3)) - Math.hypot(...a[1].slice(0, 3))).forEach(([i, r]) => {
     if (!on.has(i)) return; const c = at(i); if (!vis(c)) return;
@@ -668,31 +691,36 @@ function reactDraw(p, x, at, vis, text, q) {
   });
 }
 function tagBox(p, x, c, s) { /* recuadro de reacciones por nudo; no tapa a otro ya dibujado */
-  if (!s.length) return; const w = Math.max(...s.map(t => x.measureText(t).width)) + 12, h = s.length * 15 + 6, a = c[0] - w / 2, b = c[1] + 14, u = p.tags || (p.tags = []); if (u.some(r => a < r[0] + r[2] + 3 && a + w + 3 > r[0] && b < r[1] + r[3] + 3 && b + h + 3 > r[1])) return; u.push([a, b, w, h]);
+  if (!s.length) return; const w = Math.max(...s.map(t => x.measureText(t).width)) + 12, h = s.length * 15 + 6, a = c[0] - w / 2, b = c[1] + 14, u = p.tags || (p.tags = []); if (u.some(r => a < r[0] + r[2] + 3 && a + w + 3 > r[0] && b < r[1] + r[3] + 3 && b + h + 3 > r[1])) { p.cut = true; return; } u.push([a, b, w, h]);
   x.globalAlpha = .92; x.fillStyle = C.pane; x.fillRect(a, b, w, h); x.globalAlpha = 1; x.strokeStyle = C.sup; x.lineWidth = 1; x.strokeRect(a, b, w, h); x.fillStyle = C.ink; s.forEach((t, j) => x.fillText(t, a + 6, b + 11 + j * 15));
 }
 /* Valor del componente en el punto de la barra bajo el cursor */
 function resAt(o, q, at) {
   const r = RV.on && cs && anRes(); if (!r || r.err) return '';
+  if (r.env && o.k === 'n') { const n = supNodes().indexOf(o.i); if (n < 0) return ''; const e = r.react(); return RL.map((t, j) => Math.max(e.hi[n * 6 + j], -e.lo[n * 6 + j]) > 1e-6 ? `${t} ${fz(e.lo[n * 6 + j], +(j > 2))} to ${fz(e.hi[n * 6 + j], +(j > 2))}` : '').filter(Boolean).join('  '); }
   if (o.k === 'n') { if (RV.on === 'def') { const u = r.r.u, d = ax.from([u[o.i * 6], u[o.i * 6 + 1], u[o.i * 6 + 2]]); return d.map((v, k) => `U${'XYZ'[k]} ${dz(v)}`).join('  '); } if (M.supports.has(N[o.i].id)) return reacOf(r, o.i).map((v, j) => Math.abs(v) > 1e-6 ? `${RL[j]} ${fz(v, j < 3 ? 0 : 1)}` : '').filter(Boolean).join('  '); return ''; }
-  if (o.k !== 'f' || !CMP[RV.on]) return ''; const f = F[o.i], a = at(f.a), b = at(f.b), dx = b[0] - a[0], dy = b[1] - a[1], t = Math.max(0, Math.min(1, ((q[0] - a[0]) * dx + (q[1] - a[1]) * dy) / (dx * dx + dy * dy || 1))), v = fuerzas(r.r.end[o.i], r.ld.frame.get(o.i), t * f.L)[RV.on];
+  if (o.k !== 'f' || !CMP[RV.on]) return ''; const f = F[o.i], a = at(f.a), b = at(f.b), dx = b[0] - a[0], dy = b[1] - a[1], t = Math.max(0, Math.min(1, ((q[0] - a[0]) * dx + (q[1] - a[1]) * dy) / (dx * dx + dy * dy || 1))), le = CMP[RV.on][2];
+  if (r.env) { const e = envAt(r, RV.on, o.i, t * f.L); return `${RV.on} max. ${fz(e.hi, le)} (${e.kh.name}), min. ${fz(e.lo, le)} (${e.kl.name}) ${uz(le)} at ${L_(t * f.L, 2)}`; }
+  const v = fuerzas(r.r.end[o.i], r.ld.frame.get(o.i), t * f.L)[RV.on];
   return `${RV.on} = ${fz(v, CMP[RV.on][2])} ${uz(CMP[RV.on][2])} at ${L_(t * f.L, 2)}`;
 }
 
 /* Activa un resultado. La primera vez puede tardar en modelos grandes. */
 function showRes(k) {
   if (!M) return; if (k && !cs) { const c = [...M.combos.map(c => 'C' + c.id), ...M.loads.map(l => l.id)][0]; if (!c) return toast('The model has no load cases.'); cs = c; $('#case').value = c; }
-  const go = () => { const was = RV.on; RV.on = k; if (k) { const q = anRes(); if (q && q.err) toast('No results. ' + q.err); } resBar(); syncTools(); if (!was !== !k) rebuild(); else draw(); };
-  if (k && !an && N.length > 1200) { toast('Analyzing the model…'); setTimeout(() => { go(); const q = anRes(); if (q && !q.err) $('#toast').classList.remove('on'); }, 60); } else go();
+  if (k === 'def' && cs === 'E') { toast('An envelope has no single deformed shape. Choose a case or combination.'); if (RV.on === 'def' || !RV.on) k = 'M3'; else return; }
+  if (!k && cs === 'E') { cs = ''; $('#case').value = ''; }
+  const go = () => { const was = RV.on; RV.on = k; if (k && cs === 'E') { resBar(); syncTools(); if (!was) rebuild(); return envStart(() => { resBar(); draw(); }); } if (k) { const q = anRes(); if (q && q.err) toast('No results. ' + q.err); } resBar(); syncTools(); if (!was !== !k) rebuild(); else draw(); };
+  if (k && cs !== 'E' && !an && N.length > 1200) { toast('Analyzing the model…'); setTimeout(() => { go(); const q = anRes(); if (q && !q.err) $('#toast').classList.remove('on'); }, 60); } else go();
 }
 function resBar() {
   const b = $('#resbar'); b.hidden = !RV.on; if (!RV.on) return; const q = anRes(), n = q && q.notes ? q.notes : [];
-  b.innerHTML = [['def', 'Deformed shape'], ['reac', 'Reactions'], ...Object.keys(CMP).map(c => [c, CMP[c][1]])].map(([k, t]) => `<button type="button" data-r="${k}" aria-pressed="${RV.on === k}" data-tip="${CMP[k] ? CMP[k][0] : t}">${t}</button>`).join('') + `<i></i><button type="button" data-r="opt">Options…</button>${RV.on === 'reac' ? '<button type="button" data-r="tab">Table…</button>' : ''}<button type="button" class="sco" data-r="alc">Analysis scope${n.length ? ` (${n.length === 1 ? '1 note' : n.length + ' notes'})` : ''}</button><button type="button" data-r="" aria-label="Remove results" data-tip="Remove results" data-key="F4">${ICO.x}</button>`;
-  b.onclick = e => { const t = e.target.closest('button'); if (!t) return; const r = t.dataset.r; r === 'alc' ? dlgScope(n) : r === 'opt' ? dlgRes() : r === 'tab' ? dlgReac() : showRes(r); };
+  b.innerHTML = [['def', 'Deformed shape'], ['reac', 'Reactions'], ...Object.keys(CMP).map(c => [c, CMP[c][1]])].map(([k, t]) => `<button type="button" data-r="${k}" aria-pressed="${RV.on === k}" data-tip="${CMP[k] ? CMP[k][0] : t}">${t}</button>`).join('') + `<i></i><button type="button" data-r="opt">Options…</button>${RV.on === 'def' ? '' : '<button type="button" data-r="tab">Table…</button>'}<button type="button" data-r="env" ${cs === 'E' ? 'class="now"' : ''}>Envelope…</button><button type="button" data-r="exp">Export…</button><button type="button" class="sco" data-r="alc">Analysis scope${n.length ? ` (${n.length === 1 ? '1 note' : n.length + ' notes'})` : ''}</button><button type="button" data-r="" aria-label="Remove results" data-tip="Remove results" data-key="F4">${ICO.x}</button>`;
+  b.onclick = e => { const t = e.target.closest('button'); if (!t) return; const r = t.dataset.r; r === 'alc' ? dlgScope(n) : r === 'opt' ? dlgRes() : r === 'tab' ? (RV.on === 'reac' ? dlgReac() : dlgForces()) : r === 'env' ? dlgEnv() : r === 'exp' ? dlgExport() : showRes(r); };
 }
 function dlgScope(n) {
   const d = $('#dlg'), ul = l => `<ul>${l.map(t => `<li>${t}</li>`).join('')}</ul>`; d.onclose = null; d.classList.remove('wide');
-  d.innerHTML = `<h2>Analysis scope</h2><form class="f" method="dialog"><p>The .std file does not store results. These are computed by the viewer; compare them with STAAD or SAP2000 before using them in a design.</p>${n.length ? `<h3>In this case</h3>${ul(n.map(esc))}` : ''}<h3>How it is computed</h3>${ul(['Linear static analysis, without P-delta or nonlinear effects.', 'Members include shear deformation, and plates work in bending and membrane action.', 'Deflection between the ends of a member is due to bending only.', 'The shapes used in the sample model have AISC table properties. All others are computed from the estimated outline.', 'It does not solve response spectra, static seismic loads, SRSS or ABS combinations, or continuous elastic supports.', 'It does not consider MEMBER OFFSET, partial releases or stiffness reductions.', 'It does not show plate stresses.'])}<h3>Sign convention</h3>${ul(['Local axes 1, 2 and 3 and the SAP2000 convention: axial tension is positive, positive M3 compresses the +2 face and positive M2 compresses the +3 face.', 'Moments are drawn on the tension side. Blue is positive and red is negative.', 'Reactions are given in the STAAD global axes.'])}<div class="btns"><button class="btn pri">Close</button></div></form>`; d.showModal();
+  d.innerHTML = `<h2>Analysis scope</h2><form class="f" method="dialog"><p>The .std file does not store results. These are computed by the viewer; compare them with STAAD or SAP2000 before using them in a design.</p>${n.length ? `<h3>In this case</h3>${ul(n.map(esc))}` : ''}<h3>How it is computed</h3>${ul(['Linear static analysis, without P-delta or nonlinear effects.', 'Members include shear deformation, and plates work in bending and membrane action.', 'Deflection between the ends of a member is due to bending only.', 'The shapes used in the sample model have AISC table properties. All others are computed from the estimated outline.', 'It does not solve response spectra, static seismic loads, SRSS or ABS combinations, or continuous elastic supports.', 'It does not consider MEMBER OFFSET, partial releases or stiffness reductions.', 'It does not show plate stresses.', 'Envelopes combine the results of each load case. They are checked at the ends of 20 equal parts of each member and where loads start, end or act.'])}<h3>Sign convention</h3>${ul(['Local axes 1, 2 and 3 and the SAP2000 convention: axial tension is positive, positive M3 compresses the +2 face and positive M2 compresses the +3 face.', 'Moments are drawn on the tension side. Blue is positive and red is negative.', 'Reactions are given in the STAAD global axes.'])}<div class="btns"><button class="btn pri">Close</button></div></form>`; d.showModal();
 }
 const caseOpts = () => $('#case').innerHTML.replace(/<option value="">[^<]*<\/option>/, '');
 /* Ventana de opciones, con los mismos campos de «Display Frame Forces» de SAP2000 */
@@ -701,40 +729,190 @@ function dlgRes() {
   d.innerHTML = `<h2>Display member forces</h2><form class="f sol" method="dialog"><label class="full">Case or combination <select id="q-c">${caseOpts()}</select></label>
   <fieldset class="full"><legend>Member component</legend><div class="g3">${['P', 'V2', 'M2', 'T', 'V3', 'M3'].map(c => rad('q-k', c, `${CMP[c][0]}${' (' + CMP[c][1] + ')'}`, on === c)).join('')}</div></fieldset>
   <fieldset class="full"><legend>Joints</legend><div class="g3">${rad('q-k', 'def', 'Deformed shape', on === 'def')}${rad('q-k', 'reac', 'Reactions', on === 'reac')}</div></fieldset>
-  <fieldset><legend>Diagram options</legend>${rad('q-f', '1', 'Filled', RV.fill)}${rad('q-f', '', 'Lines only', !RV.fill)}<label><input type="checkbox" id="q-v" ${RV.vals ? 'checked' : ''}>Show values</label></fieldset>
+  <fieldset><legend>Diagram options</legend>${rad('q-f', '1', 'Filled', RV.fill)}${rad('q-f', '', 'Lines only', !RV.fill)}</fieldset>
   <fieldset><legend>Reactions as</legend>${rad('q-r', 'arrow', 'Arrows', RV.react === 'arrow')}${rad('q-r', 'table', 'Values at each joint', RV.react === 'table')}</fieldset>
+  <label class="full">Values <select id="q-v"><option value="main">Main values, without crowding</option><option value="all">All that fit</option><option value="">None</option></select></label>
   <label class="full">Scale factor <input type="text" id="q-s" inputmode="decimal" value="${nf(RV.k)}"></label>
   <div class="btns full"><button class="btn pri" value="ok">OK</button><button class="btn" type="button" id="q-a">Apply</button><button class="btn" value="no">Cancel</button></div></form>`;
-  $('#q-c').value = cs || $('#q-c').options[0]?.value || ''; const val = n => d.querySelector(`[name=${n}]:checked`).value;
-  const go = () => { RV.fill = !!val('q-f'); RV.vals = $('#q-v').checked; RV.react = val('q-r'); const k = parseFloat($('#q-s').value.replace(',', '.')); RV.k = k > 0 ? Math.min(20, k) : 1; cs = $('#q-c').value; $('#case').value = cs; showRes(val('q-k')); };
+  $('#q-c').value = cs || [...$('#q-c').options].find(o => o.value !== 'E')?.value || ''; $('#q-v').value = RV.vals; const val = n => d.querySelector(`[name=${n}]:checked`).value;
+  const go = () => { RV.fill = !!val('q-f'); RV.vals = $('#q-v').value; RV.react = val('q-r'); const k = parseFloat($('#q-s').value.replace(',', '.')); RV.k = k > 0 ? Math.min(20, k) : 1; cs = $('#q-c').value; $('#case').value = cs; showRes(val('q-k')); };
   $('#q-a').onclick = go; d.querySelector('form').onsubmit = e => { if (!e.submitter || e.submitter.value === 'ok') go(); }; d.showModal();
 }
 /* Tabla de reacciones con su suma frente a la carga aplicada */
 function dlgReac() {
-  const q = anRes(); if (!q || q.err) return toast(q ? 'No results. ' + q.err : 'Choose a load case.'); const d = $('#dlg'), c = curCase(), R = supNodes().map(i => [N[i].id, reacOf(q, i)]).sort((a, b) => a[0] - b[0]), s = [0, 1, 2].map(k => R.reduce((t, r) => t + r[1][k], 0)), a = ax.from(q.ld.tot), row = (h, v) => `<tr><th>${h}</th>${v.map((x, j) => `<td>${x === '' ? '' : fz(x, j < 3 ? 0 : 1)}</td>`).join('')}</tr>`; d.onclose = null; d.classList.add('wide');
+  const q = anRes(); if (!q || q.err) return toast(q ? q.wait || 'No results. ' + q.err : 'Choose a load case.'); if (q.env) return tableDlg('Support reactions', reactTable(q)); const d = $('#dlg'), c = curCase(), R = supNodes().map(i => [N[i].id, reacOf(q, i)]).sort((a, b) => a[0] - b[0]), s = [0, 1, 2].map(k => R.reduce((t, r) => t + r[1][k], 0)), a = ax.from(q.ld.tot), row = (h, v) => `<tr><th>${h}</th>${v.map((x, j) => `<td>${x === '' ? '' : fz(x, j < 3 ? 0 : 1)}</td>`).join('')}</tr>`; d.onclose = null; d.classList.add('wide');
   d.innerHTML = `<h2>Support reactions</h2><form class="f" method="dialog"><p>${esc((c.combo ? 'Combination ' : 'Case ') + c.id + ' ' + c.title)}. Forces in ${uz(0)} and moments in ${uz(1)}, global axes.</p><div class="tw"><table class="num"><thead><tr><th>Joint</th>${RL.map(t => `<th>${t}</th>`).join('')}</tr></thead><tbody>${R.slice(0, 2000).map(([id, r]) => row(id, r)).join('')}</tbody><tfoot>${row('Sum', [...s, '', '', ''])}${row('Load', [...a, '', '', ''])}</tfoot></table></div><div class="btns"><button class="btn pri">Close</button><button class="btn" type="button" id="q-x">Copy table for Excel</button></div></form>`;
   $('#q-x').onclick = () => copy([['Joint', ...RL.map((t, j) => `${t} (${uz(j < 3 ? 0 : 1)})`)], ...R.map(([id, r]) => [id, ...r.map((v, j) => xl(+(v / U[1] / (j < 3 ? 1 : U[2])).toFixed(4)))])].map(r => r.join('\t')).join('\n')); d.onclose = () => { d.classList.remove('wide'); d.onclose = null; }; d.showModal();
 }
+/* ---------- Envolventes ----------
+   El análisis es lineal: se resuelve una vez cada caso de carga y las combinaciones salen de sumar esos resultados. */
+const ENV = { txt: '' }; /* '' = todas las combinaciones, 'L' = casos de carga, o números y rangos */
+function envPick(txt = ENV.txt) {
+  if (txt === 'L' || (!txt && !M.combos.length)) return M.loads.map(l => ({ c: l, name: 'case ' + l.id })); if (!txt) return M.combos.map(c => ({ c, name: 'comb. ' + c.id }));
+  const r = [...txt.matchAll(/(\d+)(?:\s*(?:to|-|–)\s*(\d+))?/gi)].map(m => [+m[1], +(m[2] || m[1])]).map(([a, b]) => [Math.min(a, b), Math.max(a, b)]); return M.combos.filter(c => r.some(([a, b]) => +c.id >= a && +c.id <= b)).map(c => ({ c, name: 'comb. ' + c.id }));
+}
+const envName = () => { const n = envPick().length, l = ENV.txt === 'L' || (!ENV.txt && !M.combos.length); return `Envelope of ${ENV.txt && !l ? '' : 'all '}${fi(n)} ${l ? 'load cases' : 'combinations'}${ENV.txt && !l ? ' (' + ENV.txt + ')' : ''}`; };
+/* Factor de cada caso de carga en una combinación, o el motivo por el que no es una suma */
+function flat(c) {
+  const f = new Map(); let why = ''; const add = (c, k, d) => { if (d > 6) return; if (!c.combo) f.set(c.id, (f.get(c.id) || 0) + k); else if (c.how) why = `type ${c.how}`; else c.items.forEach(([id, x]) => { const l = M.loads.find(l => l.id === id) || M.combos.find(l => l.id === id); if (l) add(l, k * x, d + 1); else why = `case ${id} does not exist`; }); }; add(c, 1, 0); return { f, why };
+}
+/* Resuelve los casos que faltan, uno por turno para no congelar la página, y luego llama a `done` */
+function envStart(done) {
+  if (envRes().ready || an && an.err) return done(); if (an && an.job) return an.job.push(done);
+  const say = t => { toast(t); clearTimeout(tt); }; if (!an) say('Analyzing the model…');
+  setTimeout(() => {
+    if (!M) return; const A = anGet(); if (A.err) { $('#toast').classList.remove('on'); toast('No results. ' + A.err); return done(); } if (A.job) return A.job.push(done); A.job = [done];
+    if (!A.prim) { /* abscisas comunes a todos los casos */
+      A.prim = new Map(); A.lds = new Map(); M.loads.forEach(l => { const notes = new Set(); try { A.lds.set(l.id, { ld: anLoads(notes, l.id), notes }); } catch (e) { A.prim.set(l.id, { err: e.message }); } });
+      const off = [0], s = [], left = []; F.forEach((f, i) => { const xs = new Set(), br = new Set(); for (let j = 0; j <= 20; j++) xs.add(f.L * j / 20); A.lds.forEach(({ ld }) => { const l = ld.frame.get(i); if (!l) return; (l.dist || []).forEach(d => { xs.add(d.a); xs.add(d.b); }); (l.pt || []).forEach(p => { xs.add(p.a); br.add(p.a); }); }); [...xs].filter(v => v >= 0 && v <= f.L).sort((a, b) => a - b).forEach(v => { if (br.has(v) && v > 0) { s.push(v); left.push(1); if (v === f.L) return; } s.push(v); left.push(0); }); off.push(s.length); }); A.g = { off, s, left };
+    }
+    const need = new Set(); envPick().forEach(({ c }) => flat(c).f.forEach((_, id) => { if (!A.prim.has(id)) need.add(id); })); const ids = [...need]; let n = 0;
+    const step = () => {
+      if (an !== A) return; if (n === ids.length) { const j = A.job; A.job = null; $('#toast').classList.remove('on'); return envRes().ready ? j.forEach(f => f()) : envStart(() => j.forEach(f => f())); }
+      A.at = `Solving load case ${n + 1} of ${ids.length}…`; say(A.at); draw(); setTimeout(() => { if (an !== A) return; envCase(A, ids[n++]); step(); }, 16);
+    }; step();
+  }, 40);
+}
+function envCase(A, id) {
+  const { ld, notes } = A.lds.get(id), r = A.an.solve(ld); if (!(r.error < 1e-5)) return A.prim.set(id, { err: `The structure is unstable near joint ${N[r.lost] ? N[r.lost].id : '?'}: check supports and releases.` });
+  const g = A.g, v = {}, sup = supNodes(), react = new Float64Array(sup.length * 6); for (const c in CMP) v[c] = new Float64Array(g.s.length); F.forEach((_, i) => { const l = ld.frame.get(i); for (let j = g.off[i]; j < g.off[i + 1]; j++) { const q = fuerzas(r.end[i], l, g.s[j], !!g.left[j]); for (const c in CMP) v[c][j] = q[c]; } }); sup.forEach((i, n) => react.set(reacOf({ r }, i), n * 6)); A.prim.set(id, { v, react, notes });
+}
+function envRes() {
+  if (!an || an.sapY !== O.sapY) return { err: 'The envelope is not ready yet.', wait: 'Analyzing the model…' }; if (an.err) return { err: an.err }; if (an.env && an.env.key === ENV.txt) return an.env;
+  const wait = { err: 'The envelope is not ready yet.', wait: an.at || 'Analyzing the model…' }; if (!an.prim || an.job) return wait;
+  const all = envPick(), list = [], skip = [], why = new Map(), notes = new Set(an.notes); if (!all.length) return { err: 'The envelope has no combinations.', ready: true };
+  for (const o of all) {
+    const { f, why: w } = flat(o.c), t = []; let bad = w; for (const [id, k] of f) { const p = an.prim.get(id); if (!p) return wait; if (p.err) bad = bad || p.err.replace(/^The case includes/, 'It includes'); else { if (k) t.push([p, k]); p.notes.forEach(n => notes.add(n)); } }
+    if (bad) { skip.push(o); why.set(bad, (why.get(bad) || 0) + 1); } else list.push({ name: o.name, c: o.c, t });
+  }
+  const out = [...why].map(([w, n]) => `${fi(n)} of ${fi(all.length)} combinations are not in the envelope. ${w[0].toUpperCase() + w.slice(1)}${/\.$/.test(w) ? '' : '.'}`); if (!list.length) return { err: out.join(' '), ready: true };
+  /* Máximo y mínimo de cada posición, con la combinación que los produce */
+  const scan = (n, get) => {
+    const hi = new Float64Array(n).fill(-Infinity), lo = new Float64Array(n).fill(Infinity), kh = new Int32Array(n), kl = new Int32Array(n), t = new Float64Array(n);
+    list.forEach((o, k) => { t.fill(0); for (const [p, f] of o.t) { const v = get(p); for (let i = 0; i < n; i++) t[i] += f * v[i]; } for (let i = 0; i < n; i++) { const v = t[i]; if (v > hi[i]) { hi[i] = v; kh[i] = k; } if (v < lo[i]) { lo[i] = v; kl[i] = k; } } }); return { hi, lo, kh, kl };
+  };
+  const by = {}; let rc = null; return an.env = {
+    env: true, ready: true, key: ENV.txt, list, skip, all: all.length, notes: [...out, ...notes],
+    comp(c) { if (by[c]) return by[c]; const g = an.g, e = by[c] = scan(g.s.length, p => p.v[c]), mx = e.mx = { hi: 0, lo: 0 }; F.forEach((_, i) => { for (let j = g.off[i]; j < g.off[i + 1]; j++) { if (e.hi[j] > mx.hi) Object.assign(mx, { hi: e.hi[j], ih: i, kh: e.kh[j] }); if (e.lo[j] < mx.lo) Object.assign(mx, { lo: e.lo[j], il: i, kl: e.kl[j] }); } }); return e; },
+    react() { return rc || (rc = scan(supNodes().length * 6, p => p.react)); }
+  };
+}
+const span = (i, v) => { const g = an.g, o = []; for (let j = g.off[i]; j < g.off[i + 1]; j++) o.push({ s: g.s[j], v: v[j] }); return o; };
+/* Envolvente en la abscisa s de una barra; entre posiciones calculadas interpola */
+function envAt(q, c, i, s) {
+  const g = an.g, e = q.comp(c); let j = g.off[i]; const z = g.off[i + 1] - 1; while (j < z && g.s[j] < s) j++; const a = Math.max(g.off[i], j - 1), d = g.s[j] - g.s[a], t = d > 0 ? (s - g.s[a]) / d : 1, m = t < .5 ? a : j, mix = v => v[a] + (v[j] - v[a]) * t; return { hi: mix(e.hi), lo: mix(e.lo), kh: q.list[e.kh[m]], kl: q.list[e.kl[m]] };
+}
+function dlgEnv() {
+  if (!M) return; if (!M.loads.length) return toast('The model has no load cases.'); const d = $('#dlg'), nc = M.combos.length, L = ENV.txt === 'L' || !nc, kind = L ? 'L' : ENV.txt ? 'R' : 'A'; d.onclose = null; d.classList.remove('wide');
+  const rad = (v, t, off) => `<label><input type="radio" name="n-k" value="${v}" ${v === kind ? 'checked' : ''} ${off ? 'disabled' : ''}>${t}</label>`;
+  d.innerHTML = `<h2>Envelope</h2><form class="f" method="dialog"><p>Largest and smallest value at each point, with the combination that produces it.</p>${rad('A', `All combinations (${fi(nc)})`, !nc)}${rad('R', 'Combinations by number', !nc)}<input type="text" id="n-t" autocomplete="off" aria-label="Combination numbers" ${nc ? `placeholder="For example, ${esc(M.combos[0].id)} to ${esc(M.combos[Math.floor((nc - 1) / 2)].id)}"` : 'disabled'} value="${kind === 'R' ? esc(ENV.txt) : ''}">${rad('L', `Load cases, one at a time (${fi(M.loads.length)})`)}<p id="n-c" role="status"></p><p>Strength and service combinations are usually enveloped separately.</p><div class="btns"><button class="btn pri" value="ok" id="n-ok">Show envelope</button><button class="btn" value="no">Cancel</button></div></form>`;
+  const val = () => d.querySelector('[name=n-k]:checked').value, txt = () => ({ A: '', L: 'L', R: $('#n-t').value.trim() })[val()];
+  const upd = () => { const t = txt(), n = val() === 'R' && !t ? 0 : envPick(t).length; $('#n-c').textContent = val() !== 'R' ? '' : n ? `${fi(n)} ${n === 1 ? 'combination' : 'combinations'}` : t ? 'No combination has those numbers.' : 'Type numbers or ranges, such as 101 to 120, 205.'; $('#n-ok').disabled = !n; };
+  $('#n-t').oninput = () => { d.querySelector('[value=R]').checked = true; upd(); }; d.querySelector('form').onchange = e => { if (e.target.value === 'R') $('#n-t').focus(); upd(); };
+  d.querySelector('form').onsubmit = e => { if (e.submitter && e.submitter.value === 'no') return; ENV.txt = txt(); cs = 'E'; $('#case').value = 'E'; if (tab === 'vis') pVis(); showRes(RV.on && RV.on !== 'def' ? RV.on : 'M3'); }; upd(); d.showModal();
+}
+
+/* ---------- Tablas ---------- */
+/* Una tabla es { note, head, rows, foot }; cada celda, texto o [valor, exponente de longitud, combinación] */
+const cell = (v, h) => Array.isArray(v) ? `<td>${fz(v[0], v[1])}${v[2] ? ` <small>(${esc(v[2])})</small>` : ''}</td>` : h ? `<th>${esc(v)}</th>` : `<td${typeof v === 'string' && !/^\d+$/.test(v) ? ' class="tx"' : ''}>${esc(v)}</td>`;
+const tableHtml = (t, max) => `<table class="num"><thead><tr>${t.head.map(h => `<th${h === 'Section' ? ' class="tx"' : ''}>${esc(h)}</th>`).join('')}</tr></thead><tbody>${t.rows.slice(0, max).map(r => `<tr>${r.map((v, j) => cell(v, !j)).join('')}</tr>`).join('')}</tbody>${t.foot ? `<tfoot>${t.foot.map(r => `<tr>${r.map((v, j) => cell(v, !j)).join('')}</tr>`).join('')}</tfoot>` : ''}</table>`;
+const tableText = t => { const w = t.head.map((_, j) => t.rows.some(r => Array.isArray(r[j]) && r[j][2])); return [t.head.flatMap((h, j) => w[j] ? [h, h + ' comb.'] : [h]), ...t.rows.map(r => r.flatMap((v, j) => Array.isArray(v) ? [xl(+(v[0] / U[1] / U[2] ** v[1]).toFixed(4)), ...(w[j] ? [v[2].replace(/^\D+/, '')] : [])] : [typeof v === 'number' ? xl(v) : v]))].map(r => r.join('\t')).join('\n'); };
+function tableDlg(title, t) {
+  const d = $('#dlg'), max = 500; d.onclose = null; d.classList.add('wide'); d.innerHTML = `<h2>${title}</h2><form class="f" method="dialog"><p>${esc(t.note)}${t.rows.length > max ? ` Showing the first ${max} of ${fi(t.rows.length)} rows; the copy includes them all.` : ''}</p>${t.warn ? `<p class="warn">${esc(t.warn)}</p>` : ''}<div class="tw">${tableHtml(t, max)}</div><div class="btns"><button class="btn pri" autofocus>Close</button><button class="btn" type="button" id="q-x">Copy table for Excel</button></div></form>`;
+  $('#q-x').onclick = () => copy(tableText(t)); d.onclose = () => { d.classList.remove('wide'); d.onclose = null; }; d.showModal();
+}
+const envWarn = q => q.env && q.skip.length ? q.notes.slice(0, q.notes.findIndex(n => !/are not in the envelope/.test(n)) >>> 0).join(' ') : '';
+function reactTable(q) {
+  const head = q.env ? ['Joint', '', ...RL] : ['Joint', ...RL], note = `${caseName()}. Forces in ${uz(0)} and moments in ${uz(1)}, global axes.${q.env ? ' The combination is in parentheses.' : ''}`, sup = supNodes().map((i, n) => [N[i].id, i, n]).sort((a, b) => a[0] - b[0]);
+  if (q.env) { const e = q.react(); return { note, head, warn: envWarn(q), rows: sup.flatMap(([id, , n]) => [['hi', 'kh', 'Max.'], ['lo', 'kl', 'Min.']].map(([v, k, t]) => [id, t, ...RL.map((_, j) => [e[v][n * 6 + j], +(j > 2), Math.abs(e[v][n * 6 + j]) > 1e-6 ? q.list[e[k][n * 6 + j]].name.replace(/^\D+/, '') : ''])])) }; }
+  const R = sup.map(([id, i]) => [id, reacOf(q, i)]), a = ax.from(q.ld.tot), z = ['', '', '']; return { note, head, rows: R.map(([id, r]) => [id, ...r.map((v, j) => [v, +(j > 2)])]), foot: [['Sum', ...[0, 1, 2].map(k => [R.reduce((t, r) => t + r[1][k], 0), 0]), ...z], ['Load', ...a.map(v => [v, 0]), ...z]] };
+}
+/* Extremos de cada barra, de mayor a menor. Con barras seleccionadas, solo esas. */
+function forceTable(q, c) {
+  const le = CMP[c][2], some = sel.f.includes(1), ev = q.env && q.comp(c), at = s => +(s / U[2]).toFixed(3), rows = []; F.forEach((f, i) => {
+    if (some && !sel.f[i]) return; const st = ev ? span(i, ev.hi).map((p, j) => ({ s: p.s, h: p.v, l: ev.lo[an.g.off[i] + j], a: q.list[ev.kh[an.g.off[i] + j]].name, b: q.list[ev.kl[an.g.off[i] + j]].name })) : q.st[i].map(p => ({ s: p.s, h: p[c], l: p[c] })); const h = st.reduce((m, p) => p.h > m.h ? p : m), l = st.reduce((m, p) => p.l < m.l ? p : m), k = t => ev ? t.replace(/^\D+/, '') : '';
+    rows.push([f.id, f.m.sec || '', [h.h, le], at(h.s), ...(ev ? [k(h.a)] : []), [l.l, le], at(l.s), ...(ev ? [k(l.b)] : []), Math.max(h.h, -l.l)]);
+  }); rows.sort((a, b) => b[b.length - 1] - a[a.length - 1]).forEach(r => r.pop());
+  return { note: `${caseName()}. ${resName(c)} in ${uz(le)}, positions in ${U[4]} from the start joint.${some ? ' Selected members only.' : ''}`, warn: envWarn(q), head: ['Member', 'Section', 'Maximum', 'at', ...(ev ? ['Comb.'] : []), 'Minimum', 'at', ...(ev ? ['Comb.'] : [])], rows };
+}
+function dlgForces() { const q = anRes(); if (!q || q.err) return toast(q ? q.wait || 'No results. ' + q.err : 'Choose a load case.'); const c = CMP[RV.on] ? RV.on : 'M3'; tableDlg(resName(c) + ' by member', forceTable(q, c)); }
+
+/* ---------- Imagen e informe ---------- */
+/* Dibuja con el tema claro y a mayor resolución, toma lo que se pida y deja todo como estaba */
+function withShot(fn) {
+  const h = document.documentElement.dataset, was = h.theme, show = big >= 0 ? [panes[big]] : panes.slice(0, nP), st = $('#stage'); shot = Math.max(1, Math.min(3, 4096 / Math.max(st.clientWidth, st.clientHeight))); h.theme = 'light';
+  try { panes.forEach(p => p.land()); colors(); show.forEach(p => p.build()); render(); return fn(show); } finally { shot = 0; if (was) h.theme = was; else delete h.theme; colors(); rebuild(); }
+}
+/* Una o varias ventanas en un lienzo, con un encabezado si se pide */
+function picture(ps, head) {
+  const r = shot, b0 = $('#stage').getBoundingClientRect(), bs = ps.map(p => p.v.getBoundingClientRect()), x0 = Math.min(...bs.map(b => b.left)), y0 = Math.min(...bs.map(b => b.top)), w = Math.max(...bs.map(b => b.right)) - x0, h = Math.max(...bs.map(b => b.bottom)) - y0, c = el('canvas'), x = c.getContext('2d'), lines = [];
+  if (head) { x.font = '500 13px Inter,sans-serif'; let l = ''; headText().forEach(t => { const n = l ? l + '    ' + t : t; if (l && x.measureText(n).width > w - 28) { lines.push(l); l = t; } else l = n; }); if (l) lines.push(l); }
+  const H = head ? 38 + lines.length * 19 : 0; c.width = Math.round(w * r); c.height = Math.round((h + H) * r); x.fillStyle = C.pane; x.fillRect(0, 0, c.width, c.height); x.save(); x.scale(r, r);
+  if (head) { x.textBaseline = 'middle'; x.fillStyle = C.ink; x.font = '600 16px "Space Grotesk",Inter,sans-serif'; x.fillText(modelName(), 14, 19, w - 28); x.font = '500 13px Inter,sans-serif'; x.fillStyle = C.dim; lines.forEach((t, i) => x.fillText(t, 14, 42 + i * 19, w - 28)); }
+  x.restore(); ps.forEach((p, i) => { const b = bs[i], px = Math.round((b.left - x0) * r), py = Math.round((b.top - y0 + H) * r), W = Math.round(b.width * r), Z = Math.round(b.height * r); if (R) x.drawImage(R.domElement, Math.round((b.left - b0.left) * r), Math.round((b.top - b0.top) * r), W, Z, px, py, W, Z); x.drawImage(p.c, 0, 0, p.c.width, p.c.height, px, py, W, Z); if (ps.length > 1) { x.strokeStyle = C.edge; x.lineWidth = r; x.strokeRect(px, py, W, Z); } });
+  return c;
+}
+const modelName = () => M.info['JOB NAME'] || M.title || fileName;
+const headText = () => (strip || []).map(t => el('div', t).textContent);
+const paneName = p => p.bar.querySelector('select').selectedOptions[0].textContent + (p.k >= 0 ? p.at === null ? ', projection' : `, ${ax.n[p.k]} = ${L_(p.at * ax.sg[p.k])}` : '');
+const saveAs = (blob, name) => { const a = el('a'); a.href = URL.createObjectURL(blob); a.download = name; document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 5000); };
+const outName = t => `${fileName.replace(/\.[^.]*$/, '')}-${t}`.replace(/[^\p{L}\p{N}._-]+/gu, '-') + '.png';
+const resTag = () => RV.on ? `${RV.on}-${cs === 'E' ? 'envelope' : cs.replace(/^C/, '')}` : cs && O.loads ? `loads-${cs.replace(/^C/, '')}` : 'view';
+function dlgExport() {
+  if (!M) return; const q = RV.on && cs && anRes(); if (q && q.wait) return toast(q.wait); const ok = q && !q.err, d = $('#dlg'), n = sel.f.reduce((a, b) => a + b, 0), many = big < 0 && nP > 1, chk = (id, t, on) => `<label><input type="checkbox" id="${id}" ${on ? 'checked' : ''}>${t}</label>`; d.onclose = null; d.classList.remove('wide');
+  d.innerHTML = `<h2>Export</h2><form class="f" method="dialog">${many ? `<fieldset class="plain"><legend>Views</legend><label><input type="radio" name="e-v" value="one" checked>Active view, ${esc(paneName(panes[act]))}</label><label><input type="radio" name="e-v" value="all">All ${nP} views</label></fieldset>` : ''}<h3>Image</h3><p>High resolution, on a white background, with the model, case and units.</p><div class="btns"><button class="btn" type="button" id="e-i">Save image</button><button class="btn" type="button" id="e-c">Copy image</button></div><h3>Report</h3><p>In the print window, choose “Save as PDF” as the printer.</p>${chk('e-w', 'Views', true)}${ok && CMP[RV.on] ? chk('e-f', `Table of ${resName(RV.on)} by member${n ? ', selected members' : ''}`, true) : ''}${ok && RV.on === 'reac' ? chk('e-r', 'Table of support reactions', true) : ''}${ok && n && CMP[RV.on] ? chk('e-m', n > 20 ? 'Diagrams of the first 20 selected members' : `Diagrams of the ${n === 1 ? 'selected member' : n + ' selected members'}`, true) : ''}<div class="btns"><button class="btn pri" type="button" id="e-p">Print or save as PDF</button><button class="btn">Close</button></div></form>`;
+  const all = () => many && d.querySelector('[name=e-v]:checked').value === 'all', shotOf = () => withShot(show => picture(all() ? show : [panes[act]], true)), on = id => !!($('#' + id) && $('#' + id).checked);
+  $('#e-i').onclick = () => shotOf().toBlob(b => { saveAs(b, outName(resTag())); toast('Image saved in the downloads folder.'); });
+  $('#e-c').onclick = async () => { try { const c = shotOf(); await navigator.clipboard.write([new ClipboardItem({ 'image/png': new Promise(r => c.toBlob(r)) })]); toast('Image copied. Paste it into your document.'); } catch (_) { toast('The browser did not allow copying the image. Use “Save image”.'); } };
+  $('#e-p').onclick = () => { const o = { views: on('e-w') && (all() ? 'all' : 'one'), force: on('e-f'), react: on('e-r'), mem: on('e-m') ? [...sel.f].flatMap((v, i) => v ? i : []).slice(0, 20) : [], set: /V3|M2/.test(RV.on) ? 'm' : /^[PT]$/.test(RV.on) ? 'A' : 'M' }; if (!o.views && !o.force && !o.react && !o.mem.length) return toast('Choose what the report contains.'); d.close(); report(o); };
+  d.showModal();
+}
+/* Informe en una página aparte que solo existe al imprimir */
+async function report(o) {
+  const q = RV.on && cs ? anRes() : cs && o.mem && o.mem.length ? anRes() : null, h = [`<h1>${esc(modelName())}</h1><p>${esc(fileName)}</p>`]; const any = o.force || o.react || (o.mem && o.mem.length); if (headText().length) h.push(`<p>${headText().filter(t => !/left out$/.test(t)).map(esc).join(' &nbsp; ')}</p>`); else if (cs) h.push(`<p>${esc(caseName())}</p>`); if (q && envWarn(q)) h.push(`<p><b>${esc(envWarn(q))}</b></p>`);
+  if (o.views) withShot(show => (o.views === 'all' ? show : [panes[act]]).forEach(p => h.push(`<div class="view-img"><h2>${esc(paneName(p))}</h2><img alt="" src="${picture([p]).toDataURL('image/png')}"></div>`)));
+  const tab = (t, d) => h.push(`<h2>${t}</h2><p>${esc(d.note)}</p>${tableHtml(d, 1000)}${d.rows.length > 1000 ? `<p>First 1000 of ${fi(d.rows.length)} rows.</p>` : ''}`); if (q && !q.err) { if (o.react) tab('Support reactions', reactTable(q)); if (o.force) tab(resName(RV.on) + ' by member', forceTable(q, RV.on)); (o.mem || []).forEach(i => h.push(`<div class="dg"><h2>Member ${F[i].id}, ${esc(F[i].m.sec || 'no section')}, ${L_(F[i].L, 2)}</h2>${{ M: ['V2', 'M3'], m: ['V3', 'M2'], A: ['P', 'T'] }[o.set].map(c => dgForce(q, i, c)).join('')}</div>`)); }
+  if (any || RV.on) h.push('<p>Linear static analysis computed by STAAD Viewer. Compare it with STAAD or SAP2000 before using it in a design.</p>');
+  const n = $('#print'), was = document.title; n.innerHTML = h.join(''); await Promise.all([...n.querySelectorAll('img')].map(i => i.decode().catch(() => { }))); document.title = fileName.replace(/\.[^.]*$/, ''); addEventListener('afterprint', () => { document.title = was; n.innerHTML = ''; }, { once: true }); print();
+}
+/* Gráfica de una barra: una curva, o máxima y mínima en una envolvente */
+const DG = { W: 700, H: 104, x0: 8, x1: 692 };
+function dgChart(f, t, un, ss, fm, down) {
+  const { W, H, x0, x1 } = DG, v = ss.flat(), hi = Math.max(0, ...v.map(p => p.v)), lo = Math.min(0, ...v.map(p => p.v)), sp = hi - lo || 1, y = q => { const r = (q - lo) / sp; return 12 + (down ? r : 1 - r) * (H - 24); }, X = q => x0 + q / f.L * (x1 - x0), z = y(0);
+  const area = sg => ss.map(pts => { let o = ''; for (let j = 1; j < pts.length; j++) { let a = pts[j - 1].v, b = pts[j].v, p = pts[j - 1].s, q = pts[j].s; if (a * sg <= 0 && b * sg <= 0) continue; if (a * b < 0) { const m = p + (q - p) * a / (a - b); if (a * sg > 0) { q = m; b = 0; } else { p = m; a = 0; } } o += `M${X(p)} ${z}L${X(p)} ${y(a)}L${X(q)} ${y(b)}L${X(q)} ${z}Z`; } return o; }).join('');
+  const h = v.reduce((m, p) => p.v > m.v ? p : m), l = v.reduce((m, p) => p.v < m.v ? p : m), by = p => p.k ? ` (${esc(p.k)})` : ''; return `<figure data-c="${t}"><figcaption><b>${t}</b><span class="now"></span><small>Max. ${fm(h.v)}${by(h)} at ${L_(h.s, 2)}<br>Min. ${fm(l.v)}${by(l)} at ${L_(l.s, 2)}</small></figcaption><svg viewBox="0 0 ${W} ${H}" role="img" aria-label="${t}: maximum ${fm(h.v)}, minimum ${fm(l.v)} ${un}"><path d="${area(1)}" class="pos"/><path d="${area(-1)}" class="neg"/>${ss.map((pts, i) => `<path d="M${pts.map(p => `${X(p.s)} ${y(p.v)}`).join('L')}" class="ln${i ? ' env' : ''}"/>`).join('')}<path d="M${x0} ${z}H${x1}" class="ax"/><line class="cur" y1="4" y2="${H - 4}"/></svg></figure>`;
+}
+function dgForce(q, i, c) {
+  const e = q.env && q.comp(c), o = e && an.g.off[i], ss = e ? [[e.hi, e.kh], [e.lo, e.kl]].map(([v, k]) => span(i, v).map((p, j) => ({ ...p, k: q.list[k[o + j]].name }))) : [q.st[i].map(p => ({ s: p.s, v: p[c] }))]; return dgChart(F[i], `${resName(c)} (${uz(CMP[c][2])})`, uz(CMP[c][2]), ss, v => fz(v, CMP[c][2]), CMP[c][4] < 0);
+}
+/* Diagramas de la ventana abierta, como imagen con fondo blanco */
+async function dgImage(f) {
+  const r = 3, W = DG.W + 40, figs = [...document.querySelectorAll('#g-d figure')], c = el('canvas'), x = c.getContext('2d'), h = document.documentElement.dataset, was = h.theme; h.theme = 'light';
+  const its = figs.map(g => { const s = g.querySelector('svg').cloneNode(true); s.setAttribute('xmlns', 'http://www.w3.org/2000/svg'); s.setAttribute('width', DG.W * r); s.setAttribute('height', DG.H * r); g.querySelectorAll('svg>*').forEach((e, i) => { const y = getComputedStyle(e); s.children[i].setAttribute('style', `fill:${e.matches('.pos,.neg') ? y.fill : 'none'};fill-opacity:${y.fillOpacity};stroke:${y.stroke};stroke-width:${y.strokeWidth};stroke-dasharray:${y.strokeDasharray}`); }); s.querySelector('.cur').remove(); return [g.querySelector('b').textContent, g.querySelector('small').innerHTML.split('<br>').map(t => el('i', t).textContent), new XMLSerializer().serializeToString(s)]; }); readC(); const ink = C.ink, dim = C.dim; if (was) h.theme = was; else delete h.theme; readC();
+  c.width = W * r; c.height = (64 + its.length * 156) * r; x.scale(r, r); x.fillStyle = '#fff'; x.fillRect(0, 0, W, c.height); x.textBaseline = 'middle'; x.fillStyle = ink; x.font = '600 16px "Space Grotesk",Inter,sans-serif'; x.fillText(`Member ${f.id}, ${f.m.sec || 'no section'}, ${L_(f.L, 2)}`, 20, 22); x.font = '500 13px Inter,sans-serif'; x.fillStyle = dim; x.fillText(caseName(), 20, 44, W - 40);
+  for (let i = 0; i < its.length; i++) { const [t, m, s] = its[i], y = 64 + i * 156, g = new Image(); g.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(s); await g.decode(); x.textAlign = 'left'; x.fillStyle = ink; x.font = '600 13px Inter,sans-serif'; x.fillText(t, 20, y + 14); x.textAlign = 'right'; x.fillStyle = dim; x.font = '500 12px Inter,sans-serif'; m.forEach((l, j) => x.fillText(l, W - 20, y + 10 + j * 16)); x.drawImage(g, 20, y + 38, DG.W, DG.H); }
+  c.toBlob(b => { saveAs(b, outName(`member-${f.id}`)); toast('Image saved in the downloads folder.'); });
+}
+
 /* Diagramas de una barra, como «Diagrams for Frame Object» de SAP2000 */
 let dgSet = 'M';
 function dlgDiag(i) {
   const f = F[i], d = $('#dlg'); if (!cs) { cs = [...M.combos.map(c => 'C' + c.id), ...M.loads.map(l => l.id)][0] || ''; $('#case').value = cs; } if (!cs) return toast('The model has no load cases.');
   let s = f.L / 2; const SET = { M: ['Major (V2 and M3)', 'V2', 'M3', 'd2'], m: ['Minor (V3 and M2)', 'V3', 'M2', 'd3'], A: ['Axial and torsion (P and T)', 'P', 'T'] }; if (CMP[RV.on]) dgSet = /V3|M2/.test(RV.on) ? 'm' : /^[PT]$/.test(RV.on) ? 'A' : 'M';
-  d.classList.add('wide'); d.innerHTML = `<h2>Diagrams for member ${f.id}, ${esc(f.m.sec || 'no section')}</h2><form class="f" method="dialog"><div class="dgt"><label>Case <select id="g-c">${caseOpts()}</select></label><label>Show <select id="g-s">${Object.entries(SET).map(([k, v]) => `<option value="${k}">${v[0]}</option>`).join('')}</select></label></div><div id="g-d"></div><label class="pos">Position <input type="range" id="g-x" min="0" max="1000" value="500"><output id="g-o"></output></label><div class="btns"><button class="btn pri">Close</button></div></form>`;
-  $('#g-c').value = cs; $('#g-s').value = dgSet; const W = 700, H = 104, x0 = 8, x1 = W - 8;
-  const chart = (t, un, pts, get, fm, down) => {
-    const v = pts.map(get), hi = Math.max(0, ...v), lo = Math.min(0, ...v), sp = hi - lo || 1, y = q => { const r = (q - lo) / sp; return 12 + (down ? r : 1 - r) * (H - 24); }, X = q => x0 + q / f.L * (x1 - x0), z = y(0), area = sg => { let o = ''; for (let j = 1; j < pts.length; j++) { let a = v[j - 1], b = v[j], p = pts[j - 1].s, q = pts[j].s; if (a * sg <= 0 && b * sg <= 0) continue; if (a * b < 0) { const m = p + (q - p) * a / (a - b); if (a * sg > 0) { q = m; b = 0; } else { p = m; a = 0; } } o += `M${X(p)} ${z}L${X(p)} ${y(a)}L${X(q)} ${y(b)}L${X(q)} ${z}Z`; } return o; };
-    const ih = v.indexOf(Math.max(...v)), il = v.indexOf(Math.min(...v)); return `<figure data-c="${t}"><figcaption><b>${t}</b><span class="now"></span><small>Max. ${fm(v[ih])} at ${L_(pts[ih].s, 2)}<br>Min. ${fm(v[il])} at ${L_(pts[il].s, 2)}</small></figcaption><svg viewBox="0 0 ${W} ${H}" role="img" aria-label="${t}: maximum ${fm(v[ih])}, minimum ${fm(v[il])} ${un}"><path d="${area(1)}" class="pos"/><path d="${area(-1)}" class="neg"/><path d="M${pts.map((p, j) => `${X(p.s)} ${y(v[j])}`).join('L')}" class="ln"/><path d="M${x0} ${z}H${x1}" class="ax"/><line class="cur" y1="4" y2="${H - 4}"/></svg></figure>`;
-  };
+  d.classList.add('wide'); d.innerHTML = `<h2>Diagrams for member ${f.id}, ${esc(f.m.sec || 'no section')}</h2><form class="f" method="dialog"><div class="dgt"><label>Case <select id="g-c">${caseOpts()}</select></label><label>Show <select id="g-s">${Object.entries(SET).map(([k, v]) => `<option value="${k}">${v[0]}</option>`).join('')}</select></label></div><div id="g-d" class="dg"></div><label class="pos">Position <input type="range" id="g-x" min="0" max="1000" value="500"><output id="g-o"></output></label><div class="btns"><button class="btn pri">Close</button><button class="btn" type="button" id="g-i">Save image</button><button class="btn" type="button" id="g-p">Print or save as PDF</button></div></form>`;
+  $('#g-c').value = cs; $('#g-s').value = dgSet; const { W, x0, x1 } = DG;
+  const chart = (t, un, pts, get, fm, down) => dgChart(f, t, un, [pts.map(p => ({ s: p.s, v: get(p) }))], fm, down);
   let q, df; const now = () => {
-    const k = SET[dgSet], v = q && !q.err && fuerzas(q.r.end[i], q.ld.frame.get(i), s), X = x0 + s / f.L * (x1 - x0); $('#g-o').textContent = L_(s, 2); if (!v) return; d.querySelectorAll('.cur').forEach(l => { l.setAttribute('x1', X); l.setAttribute('x2', X); });
-    const g = d.querySelectorAll('.now'); [k[1], k[2]].forEach((c, j) => g[j].textContent = `${fz(v[c], CMP[c][2])} ${uz(CMP[c][2])}`); if (k[3]) { let j = df.findIndex(p => p.s >= s); j = Math.max(1, j); const a = df[j - 1], b = df[j], t = b.s > a.s ? (s - a.s) / (b.s - a.s) : 0; g[2].textContent = dz(a[k[3]] + (b[k[3]] - a[k[3]]) * t); }
+    const k = SET[dgSet], v = q && !q.err && (q.env || fuerzas(q.r.end[i], q.ld.frame.get(i), s)), X = x0 + s / f.L * (x1 - x0); $('#g-o').textContent = L_(s, 2); if (!v) return; d.querySelectorAll('.cur').forEach(l => { l.setAttribute('x1', X); l.setAttribute('x2', X); });
+    const g = d.querySelectorAll('.now'); if (q.env) return [k[1], k[2]].forEach((c, j) => { const e = envAt(q, c, i, s), le = CMP[c][2]; g[j].innerHTML = `${fz(e.hi, le)} <i>(${esc(e.kh.name)})</i> / ${fz(e.lo, le)} <i>(${esc(e.kl.name)})</i>`; });
+    [k[1], k[2]].forEach((c, j) => g[j].textContent = `${fz(v[c], CMP[c][2])} ${uz(CMP[c][2])}`); if (k[3]) { let j = df.findIndex(p => p.s >= s); j = Math.max(1, j); const a = df[j - 1], b = df[j], t = b.s > a.s ? (s - a.s) / (b.s - a.s) : 0; g[2].textContent = dz(a[k[3]] + (b[k[3]] - a[k[3]]) * t); }
   };
   const paint = () => {
-    q = anRes(); if (q.err) { $('#g-d').innerHTML = `<p>${esc(q.err)}</p>`; return; } const k = SET[dgSet], st = q.st[i]; df = deflect(q, i);
-    $('#g-d').innerHTML = [k[1], k[2]].map(c => chart(`${CMP[c][0]}${CMP[c][0].endsWith(c) ? '' : ', ' + c}`, uz(CMP[c][2]), st, p => p[c], v => fz(v, CMP[c][2]), CMP[c][4] < 0)).join('') + (k[3] ? chart(`Deflection in ${k[3] === 'd2' ? 2 : 3}, relative to the ends`, '', df, p => p[k[3]], dz) : ''); now();
+    q = anRes(); if (q.wait) { $('#g-d').innerHTML = `<p>${esc(q.wait)}</p>`; return envStart(() => d.open && paint()); } if (q.err) { $('#g-d').innerHTML = `<p>${esc(q.err)}</p>`; return; } const k = SET[dgSet], st = q.env ? null : q.st[i]; df = q.env ? null : deflect(q, i);
+    $('#g-d').innerHTML = q.env ? [k[1], k[2]].map(c => dgForce(q, i, c)).join('') : [k[1], k[2]].map(c => chart(`${CMP[c][0]}${CMP[c][0].endsWith(c) ? '' : ', ' + c}`, uz(CMP[c][2]), st, p => p[c], v => fz(v, CMP[c][2]), CMP[c][4] < 0)).join('') + (k[3] ? chart(`Deflection in ${k[3] === 'd2' ? 2 : 3}, relative to the ends`, '', df, p => p[k[3]], dz) : ''); now();
     $('#g-d').onpointermove = $('#g-d').onpointerdown = e => { const g = e.target.closest('svg'); if (!g) return; const b = g.getBoundingClientRect(); s = Math.max(0, Math.min(f.L, ((e.clientX - b.left) / b.width * W - x0) / (x1 - x0) * f.L)); $('#g-x').value = s / f.L * 1000; now(); };
   };
+  $('#g-i').onclick = () => { if (q && !q.err) dgImage(f); }; $('#g-p').onclick = () => { if (q && !q.err) { d.close(); report({ mem: [i], set: dgSet }); } };
   $('#g-c').onchange = e => { setCase(e.target.value); paint(); }; $('#g-s').onchange = e => { dgSet = e.target.value; paint(); }; $('#g-x').oninput = e => { s = e.target.value / 1000 * f.L; now(); }; d.onclose = () => { d.classList.remove('wide'); d.onclose = null; }; paint(); d.showModal();
 }
 
@@ -760,7 +938,7 @@ function run(k) {
   if (!M) return; if (k === 'side') return showSide();
   if (/^(sel|cut|pan|rot|zoom)$/.test(k)) return setTool(k); if (k[0] === 'w' && k[1]) { nP = +k[1]; big = -1; return layout(); }
   if (k === 'v3d') return panes[act].set('3d'); if (/^v\d$/.test(k)) return panes[act].set('p' + k[1]); if (k === 'up' || k === 'dn') return panes[act].step(k === 'up' ? 1 : -1);
-  if (/^r_/.test(k)) return showRes(k.slice(2)); if (k === 'ropt') return dlgRes(); if (k === 'rtab') { if (RV.on !== 'reac') showRes('reac'); return dlgReac(); }
+  if (/^r_/.test(k)) return showRes(k.slice(2)); if (k === 'ropt') return dlgRes(); if (k === 'rtab') { if (RV.on !== 'reac') showRes('reac'); return dlgReac(); } if (k === 'ftab') { if (!CMP[RV.on]) showRes('M3'); return dlgForces(); } if (k === 'renv') return dlgEnv(); if (k === 'exp') return dlgExport();
   if (/^lc_/.test(k)) return setCase(k.slice(3)); if (k === 'lcomb') return dlgCombos(); if (k === 'lnext' || k === 'lprev') return stepCase(k === 'lnext' ? 1 : -1);
   if (/^k_/.test(k)) return A_.kind(k[2]); if (/^pl\d/.test(k)) return A_.plane(+k[2]); if (k === 'ids') return dlgIds(); if (k in O) return opt(k); A_[k] && A_[k]();
 }
@@ -772,11 +950,11 @@ function syncTools() {
   document.querySelectorAll('.view').forEach(v => v.dataset.t = tool);
 }
 const MENU = () => { return [
-  ['File', [['open', 'Find a .std file on this computer…', 'Ctrl O'], ['demo', 'Open the sample model']]],
+  ['File', [['open', 'Find a .std file on this computer…', 'Ctrl O'], ['demo', 'Open the sample model'], ...(M ? [0, ['exp', 'Export image or PDF…', 'Ctrl P']] : [])]],
   ['View', [['v3d', '3D view'], ['v2', 'Plan ' + pn(2)], ['v1', 'Elevation ' + pn(1)], ['v0', 'Elevation ' + pn(0)], ['up', 'Next plane', 'PgUp'], ['dn', 'Previous plane', 'PgDn'], 0, ['fit', 'Show all', 'F'], ['fitS', 'Zoom to selection'], ['zoom', 'Zoom to a window', 'Z'], 0, ['only', 'Isolate selection', 'I'], ['hide', 'Hide selection'], ['unhide', 'Show everything again'], ['show', 'Remove hiding and limits'], ['reset', 'Back to the initial view', 'O'], 0, ['side', 'Side panel', 'B'], ['persp', 'Perspective', , 1], ['ext', 'Extruded sections', 'E', 1]]],
   ['Select', [['all', 'All', 'Ctrl A'], ['ps', 'Previous selection', 'P'], ['inv', 'Invert'], ['clr', 'Clear', 'Esc'], 0, ['k_n', 'All joints'], ['k_f', 'All members'], ['k_s', 'All plates'], ['supp', 'Supported joints'], 0, ['ids', 'By number, group or range…', 'N'], ['cut', 'With a cutting line', 'L'], ['pl2', `On plane ${pn(2)} of the selected joint`], ['pl1', `On plane ${pn(1)} of the selected joint`], ['pl0', `On plane ${pn(0)} of the selected joint`], 0, ['same', 'Same section'], ['par', 'Members parallel to the selected one'], ['conn', 'Connected to the selection'], ['nod', 'Joints of the selection'], 0, ['minus', 'Remove instead of add', , 1]]],
   ['Loads', loadMenu()],
-  ['Results', [['ropt', 'Display member forces…', 'F8'], 0, ...Object.keys(CMP).map(c => ['r_' + c, `${CMP[c][0]}, ${c}`, , 2, RV.on === c]), 0, ['r_def', 'Deformed shape', 'F6', 2, RV.on === 'def'], ['r_reac', 'Reactions', 'F7', 2, RV.on === 'reac'], ['rtab', 'Reaction table…'], 0, ['r_', 'Remove results', 'F4']]],
+  ['Results', [['ropt', 'Display member forces…', 'F8'], ['renv', 'Envelope…', 'F9'], 0, ...Object.keys(CMP).map(c => ['r_' + c, `${CMP[c][0]}, ${c}`, , 2, RV.on === c]), 0, ['r_def', 'Deformed shape', 'F6', 2, RV.on === 'def'], ['r_reac', 'Reactions', 'F7', 2, RV.on === 'reac'], ['ftab', 'Member force table…'], ['rtab', 'Reaction table…'], 0, ['r_', 'Remove results', 'F4']]],
   ['Help', [['find', 'Search objects and commands', 'Ctrl K'], ['keys', 'Mouse and keyboard']]]]; };
 function menus() {
   const n = $('#menus'); n.setAttribute('role', 'menubar'); n.innerHTML = MENU().map((m, i) => `<div role="none"><button role="menuitem" aria-haspopup="true" aria-expanded="false" data-m="${i}">${m[0]}</button></div>`).join('');
@@ -840,7 +1018,7 @@ function dlgIds() {
   d.onclose = () => { if (d.returnValue !== 'ok') return; const k = d.querySelector('[name=idk]:checked').value, [out, miss] = parseIds(k, $('#ids').value);
     if (out.length) change(() => out.forEach(i => put(k, i))); if (miss.length) toast('Not found: ' + miss.slice(0, 8).join(', ') + (miss.length > 8 ? '…' : '')); else if (!out.length) toast('No objects in that range.'); d.returnValue = ''; };
 }
-function dlgHelp() { const d = $('#dlg'); d.onclose = null; d.innerHTML = `<h2>Mouse and keyboard</h2><form class="f" method="dialog"><table class="keys">${[['Ctrl K', 'Searches numbers, sections, groups, cases and commands'], ['Click', 'Adds or removes an object'], ['Window to the right', 'Takes what lies fully inside'], ['Window to the left', 'Also takes what it touches'], ['Ctrl + click', 'Lists overlapping objects'], ['Right-click', 'Object properties and loads'], ['Wheel', 'Zooms at the cursor'], ['Middle button', 'Pans'], ['Drag with the right button', 'Rotates in 3D'], ['Cube in the 3D view', 'Click a face, edge or corner to orient the model; drag to rotate'], ['Two fingers', 'Pan and zoom'], ['Press and hold', 'Properties on touch screens'], ['PgUp and PgDn', 'Next and previous plane'], ['. and , keys', 'Next and previous load case'], ['1, 2, 3, 4', 'Plan, elevations and 3D'], ['S, L, D, G, Z', 'Select, cut, pan, rotate, zoom'], ['F, E, N, P, Esc', 'Show all, extrude, by number, previous, clear'], ['I', 'Isolate the selection or show everything again'], ['F8', 'Member forces: axial, shears, torsion and moments'], ['F6, F7, F4', 'Deformed shape, reactions and remove results'], ['Right-click on a diagram', 'Member diagrams, with values by position'], ['B', 'Show or hide the side panel'], ['O', 'Back to the initial view']].map(r => `<tr><th>${r[0]}</th><td>${r[1]}</td></tr>`).join('')}</table><div class="btns"><button class="btn pri">Close</button></div></form>`; d.showModal(); }
+function dlgHelp() { const d = $('#dlg'); d.onclose = null; d.innerHTML = `<h2>Mouse and keyboard</h2><form class="f" method="dialog"><table class="keys">${[['Ctrl P', 'Exports the views as an image or a PDF report.'], ['F9', 'Envelope of combinations.'], ['Ctrl K', 'Searches numbers, sections, groups, cases and commands'], ['Click', 'Adds or removes an object'], ['Window to the right', 'Takes what lies fully inside'], ['Window to the left', 'Also takes what it touches'], ['Ctrl + click', 'Lists overlapping objects'], ['Right-click', 'Object properties and loads'], ['Wheel', 'Zooms at the cursor'], ['Middle button', 'Pans'], ['Drag with the right button', 'Rotates in 3D'], ['Cube in the 3D view', 'Click a face, edge or corner to orient the model; drag to rotate'], ['Two fingers', 'Pan and zoom'], ['Press and hold', 'Properties on touch screens'], ['PgUp and PgDn', 'Next and previous plane'], ['. and , keys', 'Next and previous load case'], ['1, 2, 3, 4', 'Plan, elevations and 3D'], ['S, L, D, G, Z', 'Select, cut, pan, rotate, zoom'], ['F, E, N, P, Esc', 'Show all, extrude, by number, previous, clear'], ['I', 'Isolate the selection or show everything again'], ['F8', 'Member forces: axial, shears, torsion and moments'], ['F6, F7, F4', 'Deformed shape, reactions and remove results'], ['Right-click on a diagram', 'Member diagrams, with values by position'], ['B', 'Show or hide the side panel'], ['O', 'Back to the initial view']].map(r => `<tr><th>${r[0]}</th><td>${r[1]}</td></tr>`).join('')}</table><div class="btns"><button class="btn pri">Close</button></div></form>`; d.showModal(); }
 let tt; function toast(s) { const t = $('#toast'); t.textContent = s; t.classList.add('on'); clearTimeout(tt); tt = setTimeout(() => t.classList.remove('on'), 3200); }
 async function copy(s) { try { await navigator.clipboard.writeText(s); toast('Copied to the clipboard.'); } catch (_) { const t = el('textarea'); t.value = s; document.body.append(t); t.select(); let ok = false; try { ok = document.execCommand('copy'); } catch (e) { } t.remove(); toast(ok ? 'Copied to the clipboard.' : 'The browser did not allow copying. Select the text by hand.'); } }
 
@@ -861,9 +1039,9 @@ $('#file').onchange = e => { openFile(e.target.files[0]); e.target.value = ''; }
 let dg = 0; addEventListener('dragenter', e => { e.preventDefault(); dg++; document.body.classList.add('drag'); }); addEventListener('dragleave', () => { if (--dg <= 0) { dg = 0; document.body.classList.remove('drag'); } }); addEventListener('dragover', e => e.preventDefault()); addEventListener('drop', e => { e.preventDefault(); dg = 0; document.body.classList.remove('drag'); openFile(e.dataTransfer.files[0]); });
 addEventListener('keydown', e => {
   const k = e.key.toLowerCase(); if ((e.ctrlKey || e.metaKey) && k === 'k') { e.preventDefault(); if (!$('#dlg').open) palette(); return; }
-  if ((e.target.matches('input:not([type=checkbox]),select,textarea') && !/^f\d$/.test(k)) || $('#dlg').open || $('#pal').open) return; if (e.ctrlKey || e.metaKey) { if (k === 'a') { e.preventDefault(); run('all'); } if (k === 'o') { e.preventDefault(); run('open'); } return; } if (e.altKey) return;
+  if ((e.target.matches('input:not([type=checkbox]),select,textarea') && !/^f\d$/.test(k)) || $('#dlg').open || $('#pal').open) return; if (e.ctrlKey || e.metaKey) { if (k === 'a') { e.preventDefault(); run('all'); } if (k === 'o') { e.preventDefault(); run('open'); } if (k === 'p' && M) { e.preventDefault(); run('exp'); } return; } if (e.altKey) return;
   if (k === 'escape') { if (document.querySelector('.info,.pick')) return closeInfo(); if (narrow() && $('#side').classList.contains('open')) return showSide(false); if (tool !== 'sel') return setTool('sel'); return run('clr'); }
-  const m = { s: 'sel', l: 'cut', d: 'pan', g: 'rot', z: 'zoom', f: 'fit', e: 'ext', b: 'side', n: 'ids', o: 'reset', i: 'iso', p: 'ps', 1: 'v2', 2: 'v1', 3: 'v0', 4: 'v3d', pageup: 'up', pagedown: 'dn', '.': 'lnext', ',': 'lprev', '+': 'zin', '-': 'zout', f4: 'r_', f6: 'r_def', f7: 'r_reac', f8: 'ropt' }[k]; if (m) { e.preventDefault(); run(m); }
+  const m = { s: 'sel', l: 'cut', d: 'pan', g: 'rot', z: 'zoom', f: 'fit', e: 'ext', b: 'side', n: 'ids', o: 'reset', i: 'iso', p: 'ps', 1: 'v2', 2: 'v1', 3: 'v0', 4: 'v3d', pageup: 'up', pagedown: 'dn', '.': 'lnext', ',': 'lprev', '+': 'zin', '-': 'zout', f4: 'r_', f6: 'r_def', f7: 'r_reac', f8: 'ropt', f9: 'renv' }[k]; if (m) { e.preventDefault(); run(m); }
 });
 $('#units').innerHTML = UN.map((u, i) => `<option value="${i}">${u[0]}</option>`).join(''); $('#units').onchange = e => { U = UN[e.target.value]; if (M) { panes.forEach(p => p.head()); rebuild(); side(); closeInfo(); resBar(); } };
 $('#case').onchange = e => setCase(e.target.value);
@@ -895,8 +1073,8 @@ document.addEventListener('focusin', e => { tipOff(); const b = e.target.closest
 if (matchMedia('(hover:none)').matches) $('#file').removeAttribute('accept'); /* los selectores de celular bloquean .std por no conocer la extensión */
 if (narrow()) nP = 1; theme(); readC(); syncTools(); menus(); side();
 const hot = window.claude && window.claude.hot; if (hot && hot.snapshot) hot.snapshot(() => M ? { t: fileText.length < 2e6 ? fileText : '', name: fileName, sel: KIND.map(k => { const a = []; sel[k].forEach((v, i) => v && a.push(i)); return a; }), u: UN.indexOf(U), cs, O } : {});
-const start = d => { d = d || {}; if (d.O) Object.assign(O, d.O); if (d.t) loadText(d.t, d.name); else welcome(); if (d.sel && M) { KIND.forEach((k, j) => d.sel[j].forEach(i => { if (i < sel[k].length) sel[k][i] = 1; })); if (UN[d.u]) { U = UN[d.u]; $('#units').value = d.u; } cs = d.cs || ''; $('#case').value = cs; panes.forEach(p => p.head()); afterSel(); } syncTools(); };
+const start = d => { d = d || {}; if (d.O) Object.assign(O, d.O); if (d.t) loadText(d.t, d.name); else welcome(); if (d.sel && M) { KIND.forEach((k, j) => d.sel[j].forEach(i => { if (i < sel[k].length) sel[k][i] = 1; })); if (UN[d.u]) { U = UN[d.u]; $('#units').value = d.u; } cs = d.cs === 'E' ? '' : d.cs || ''; $('#case').value = cs; panes.forEach(p => p.head()); afterSel(); } syncTools(); };
 if (hot && hot.ready) hot.ready(start); else start(hot && hot.data);
 if (!R) toast('This browser does not provide WebGL: only labels and symbols will be shown.');
-window.visor = { abrir: loadText, estado: () => ({ sel: { nudos: [...sel.n].flatMap((v, i) => v ? N[i].id : []), barras: [...sel.f].flatMap((v, i) => v ? F[i].id : []), placas: [...sel.s].flatMap((v, i) => v ? S[i].id : []) }, panes }), ejecutar: run };
+window.visor = { abrir: loadText, estado: () => ({ sel: { nudos: [...sel.n].flatMap((v, i) => v ? N[i].id : []), barras: [...sel.f].flatMap((v, i) => v ? F[i].id : []), placas: [...sel.s].flatMap((v, i) => v ? S[i].id : []) }, panes }), ejecutar: run, resultado: anRes };
 }
