@@ -16,6 +16,8 @@
   --mesh:light-dark(#8b96b8,#56628f);
   --load:light-dark(#c22a00,#ff9d70);
   --sup:light-dark(#00785a,#3fd6a6);
+  --pos:light-dark(#1240e0,#7f9bff);
+  --neg:light-dark(#d0201c,#ff7a70);
   --r:5px;
   --lift:0 1px 2px #0b102014,0 10px 28px #0b102029;
   --head:"Space Grotesk",Inter,sans-serif;
@@ -91,6 +93,43 @@ nav>div>button[aria-expanded=true]{background:#fff;color:#1240e0}
 #tools svg{width:20px;height:20px}
 #tools text{font:600 11px Inter,sans-serif;fill:currentColor;stroke:none}
 #tools i{flex:none;width:1px;background:var(--line);margin:6px 7px}
+
+/* ---------- Resultados ---------- */
+#resbar{display:flex;align-items:center;gap:2px;padding:4px 12px;border-bottom:1px solid var(--line);background:var(--bg);overflow-x:auto;flex:none;scrollbar-width:none;white-space:nowrap}
+#resbar button{height:30px;min-width:36px;padding:0 10px;border-radius:var(--r);font-weight:500;flex:none;display:grid;place-items:center}
+#resbar button:hover{background:var(--hover)}
+#resbar button[aria-pressed=true]{background:var(--co);color:#fff}
+#resbar i{flex:none;width:1px;height:20px;background:var(--line);margin:0 7px}
+#resbar .sco{margin-left:auto;color:var(--dim)}
+dialog h3{font:600 15px var(--head);margin:14px 0 4px}dialog ul{margin:0;padding-left:20px;line-height:1.45}
+#resbar svg{width:16px;height:16px}
+#resbar button:last-child{padding:0 7px;color:var(--dim)}
+.dgb{margin-top:12px}
+dialog.wide{width:min(780px,95vw)}
+dialog p{margin:0 0 10px;color:var(--dim)}
+.sol{display:grid;grid-template-columns:1fr 1fr;gap:12px 14px}
+.sol .full{grid-column:1/-1}
+.sol fieldset{border:1px solid var(--line);border-radius:8px;margin:0;padding:4px 14px 8px}
+.sol legend{padding:0 5px;color:var(--dim)}
+.g3{display:grid;grid-template-columns:repeat(3,1fr);gap:0 10px}
+.sol #q-s{width:90px}.sol #q-c{max-width:290px}.sol .btns{margin:4px 0 0}
+.dgt{display:flex;flex-wrap:wrap;gap:4px 20px;margin-bottom:8px}.dgt select{max-width:270px}
+#g-d{touch-action:none}
+#g-d figure{margin:0;padding:8px 0 4px;border-top:1px solid var(--line)}
+#g-d figcaption{display:flex;align-items:baseline;gap:12px}
+#g-d figcaption b{font-weight:600}
+#g-d .now{font:600 16px var(--head);font-variant-numeric:tabular-nums}
+#g-d small{margin-left:auto;color:var(--dim);font-size:13px;text-align:right;font-variant-numeric:tabular-nums}
+#g-d svg{display:block;width:100%;height:auto;cursor:crosshair}
+#g-d .pos{fill:var(--pos);fill-opacity:.4;stroke:none}#g-d .neg{fill:var(--neg);fill-opacity:.4;stroke:none}
+#g-d .ln{stroke:var(--ink);stroke-width:1.4}#g-d .ax{stroke:var(--edge);stroke-width:1.2}#g-d .cur{stroke:var(--act);stroke-width:1.4;stroke-dasharray:4 3}
+.f .pos{gap:12px}.f .pos input{flex:1;padding:0!important;border:0!important;accent-color:var(--act)}.pos output{min-width:64px;text-align:right;font-variant-numeric:tabular-nums}
+.tw{max-height:50vh;overflow:auto}
+.f .num td,.f .num th{white-space:nowrap;overflow-wrap:normal;word-break:normal}
+.num td,.num thead th:not(:first-child){text-align:right;padding-left:10px}
+.num thead th{position:sticky;top:0;background:var(--bg);font-weight:600}
+.num tfoot{position:sticky;bottom:0;background:var(--bg)}
+.num tfoot>*>*{position:static;font-weight:600;color:var(--ink)}
 
 /* ---------- Panel lateral ---------- */
 main{flex:1;display:flex;min-height:0;position:relative}
@@ -288,6 +327,8 @@ dialog .f .btns{margin:14px 0 0}
   #selbar button{height:44px;min-width:44px;justify-content:center}
   .bar .cnt{font-size:0}
   .btn{min-height:44px}
+  #resbar button{height:44px;min-width:44px}
+  .sol{grid-template-columns:1fr}.g3{grid-template-columns:1fr 1fr}.f label{min-height:44px}
   #toast{bottom:170px}
 }
 @media(max-width:860px) and (max-width:560px){footer #s-sel{flex-basis:100%}#hid+#s-xyz{display:none}}

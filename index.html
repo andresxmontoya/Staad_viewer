@@ -16,6 +16,7 @@
   <button id="theme" type="button"></button>
 </header>
 <div id="tools" role="toolbar" aria-label="Herramientas"></div>
+<div id="resbar" role="toolbar" aria-label="Resultados" hidden></div>
 <main>
   <aside id="side" aria-label="Panel lateral">
     <div class="tabs" role="tablist"></div>
@@ -43,5 +44,6 @@
 <script>if (!window.THREE) document.querySelector('#wait').innerHTML = '<p>No se pudo cargar three.js desde la red. Revise la conexión y vuelva a cargar la página.</p>';</script>
 <script src="staad-parser.js"></script>
 <script src="ejemplo.js"></script>
+<script src="analisis.js"></script>
 <script src="visor.js"></script>
 </body></html>

@@ -37,7 +37,14 @@
   const mk = (label, kind, h, b, poly, A, approx) => ({ label, kind, h, b, poly, A: A == null ? polyA(poly) : A, approx: !!approx });
   const IPE = { 80: 46, 100: 55, 120: 64, 140: 73, 160: 82, 180: 91, 200: 100, 220: 110, 240: 120, 270: 135, 300: 150, 330: 160, 360: 170, 400: 180, 450: 190, 500: 200, 550: 210, 600: 220 };
 
+  /* Las propiedades declaradas acompañan a la sección, y también a su nombre para no mezclar secciones distintas */
   function prismatic(t, lf) {
+    const s = prisma(t, lf), g = {}, n = [];
+    for (let i = 0; i < t.length - 1; i++) { const p = { IX: 4, IY: 4, IZ: 4, AY: 2, AZ: 2 }[t[i]] || (t[i] === 'AX' && t.includes('YD') ? 2 : 0); if (p && num(t[i + 1]) > 0) { const v = num(t[i + 1]) * lf ** p; g[t[i]] = v; n.push(`${t[i]}=${+v.toPrecision(4)}`); } }
+    if (n.length) { s.given = g; s.label += ' ' + n.join(' '); }
+    return s;
+  }
+  function prisma(t, lf) {
     const v = {};
     for (let i = 0; i < t.length - 1; i++) if (/^(AX|YD|ZD|YB|ZB|IX|IY|IZ|AY|AZ)$/.test(t[i]) && isNum(t[i + 1])) v[t[i]] = num(t[i + 1]);
     const A = v.AX ? v.AX * lf * lf : null, h = v.YD * lf, b = v.ZD * lf;
